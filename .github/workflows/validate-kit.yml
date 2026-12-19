@@ -1,0 +1,39 @@
+name: Verify openspec-sdd-kit
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+
+env:
+  OPENSPEC_VERSION: "v2.4.1"
+  OPENSPEC_TELEMETRY: "0"
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned OpenSpec CLI (SHA256 verified)
+        shell: bash
+        run: |
+          python templates/scripts/install_openspec.py
+          if [ "${RUNNER_OS}" = "Windows" ]; then
+            echo "$LOCALAPPDATA/Programs/openspec" >> "$GITHUB_PATH"
+          else
+            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          fi
+
+      - name: Verify skills (agentskills.io), presets, templates, and scripts
+        run: python scripts/verify_kit.py

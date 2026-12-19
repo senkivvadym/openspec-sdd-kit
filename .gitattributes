@@ -1,0 +1,5 @@
+# Standardize Python, Markdown, and YAML to LF across Windows/Linux/macOS
+*.py text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf

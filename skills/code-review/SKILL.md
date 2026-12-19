@@ -1,0 +1,44 @@
+---
+name: code-review
+description: Performs a fresh, read-only independent code review of an active OpenSpec change's git diff against its delta specs, design decisions, and the repository's AGENTS.md guardrails. Use before archiving a Tier M or Tier L OpenSpec change (supersedes openspec-verify-change when configured in change.archive.before) or when an independent defect review is requested. Do not use to edit code, write specs, or check living specs against legacy code (use spec-drift-check for living spec drift).
+license: MIT
+allowed-tools: Read Glob Grep Bash(git diff:*) Bash(git status:*) Bash(git log:*)
+metadata:
+  author: openspec-sdd-kit
+  version: "1.2"
+---
+
+# Fresh Read-Only Code Review
+
+## Role & Constraints
+- Operate strictly **read-only**. Do not modify source files, tests, configs, or specs.
+- Run from a **fresh context** (no prior implementation conversation) to avoid self-review bias.
+- When configured on `change.archive.before`, this skill covers both OpenSpec change verification (completeness/correctness) and `AGENTS.md` / stack defect auditing — do not double-run `openspec-verify-change` alongside it.
+
+## Inputs to Read
+1. Repository `AGENTS.md` (engineering guardrails and test commands).
+2. Active change artifacts under `openspec/changes/<change-name>/`:
+   - `proposal.md`
+   - `specs/**/spec.md` (all `ADDED`, `MODIFIED`, and `REMOVED` deltas; note `skip_specs: true` in `.openspec.yaml` if present)
+   - `design.md` (including resolved decisions and resource/concurrency notes)
+   - `tasks.md`
+3. Current code and test diff (`git diff` against base branch/commit, plus `git status` for untracked files).
+4. Optional stack checklist: if reviewing bare-metal embedded C/C++, Qt C++, or Rust, load [references/stack-checklists.md](references/stack-checklists.md) on demand.
+
+## Review Checklist
+1. **Spec conformance:** Every `ADDED` and `MODIFIED` requirement + `WHEN`/`THEN` scenario has matching behavior and deterministic test coverage (or an explicit `[HIL]` / `[manual]` verification note for hardware/GUI-only scenarios); every `REMOVED` behavior and obsolete symbol is cleanly removed.
+2. **Boundary & error paths:** Check empty/zero inputs, max bounds, malformed inputs, partial-state recovery (`reset`/cancel), error counters/codes, and consecutive calls.
+3. **Engineering guardrails (`AGENTS.md`):** Verify zero violations of every listed repo invariant.
+4. **Silent bugs & portability:** Audit narrowing/sign conversions, endianness assumptions, undefined behavior, resource leaks, and concurrency hazards.
+5. **Test integrity:** Confirm tests assert real observable contracts without weakening prior assertions.
+
+## Output Format
+Start with a one-line verdict:
+- **`Verdict: No Critical/High findings.`** or
+- **`Verdict: Blocked — N Critical / M High finding(s).`**
+
+Group findings by severity (`Critical`, `High`, `Medium`, `Low`), each with:
+- Short title
+- Exact `file:line` reference
+- Concrete failure mode or violated contract
+- Minimal recommended fix

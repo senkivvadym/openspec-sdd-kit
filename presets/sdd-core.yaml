@@ -1,0 +1,55 @@
+schema: spec-driven
+
+rules:
+  proposal:
+    - "Keep concise (<300 words). Explicitly list Out of Scope items."
+  specs:
+    - "Every requirement must include concrete WHEN/THEN scenarios verifiable by automated tests (tag hardware- or GUI-only checks explicitly as [HIL], [manual], or [compile-check])."
+    - "Never silently guess external contracts, error recovery, timing, or ownership semantics; list unresolved ambiguities under '## Open Questions'."
+  design:
+    - "Document resource, performance, concurrency, or target-specific impacts."
+  tasks:
+    - "Use Red-Green pairs for host-testable logic: (1) add failing test(s) from delta spec scenarios, (2) implement minimal code to pass; tag hardware/GUI-only checks [HIL] or [manual]."
+
+operations:
+  apply:
+    guidance:
+      - "Execute one Red-Green pair at a time for host-testable logic: verify the new test FAILS (Red) before implementing code to pass (Green)."
+      - "Never weaken existing test assertions to hide regressions."
+  archive:
+    guidance:
+      - "Verify all tasks are complete, review the merged living spec diff, and run strict validation after archiving."
+
+lifecycle:
+  actions:
+    spec-check:
+      title: Validate Spec & Resolve Open Questions
+      instructions: |
+        1. Run `openspec validate <change> --strict --json` and fix any errors or warnings.
+        2. Check proposal.md, design.md, and delta specs for unresolved "## Open Questions" or ambiguous contracts.
+        3. If anything is unresolved, STOP and ask the user clarifying questions before editing source files.
+
+    run-tests:
+      title: Build & Run Tests
+      instructions: |
+        Run the Build and Test commands declared in AGENTS.md.
+        The build must succeed with zero warnings (under warnings-as-errors) and all tests must pass.
+
+    code-review:
+      title: Fresh Read-Only Code Review
+      instructions: |
+        Run a fresh read-only reviewer (separate subagent or clean session with no edit tools) following the `code-review` skill to check `git diff` against:
+        1. Every requirement and scenario in `openspec/changes/<change>/specs/`.
+        2. Every guardrail in `AGENTS.md`.
+        Report severity-ranked findings with file:line references. Fix all Critical and High findings before archiving.
+
+  triggers:
+    - on: change.apply.before
+      action: spec-check
+      mode: auto
+    - on: change.apply.completed
+      action: run-tests
+      mode: auto
+    - on: change.archive.before
+      action: code-review
+      mode: suggest

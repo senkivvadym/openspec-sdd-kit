@@ -1,0 +1,19 @@
+# Reference example for Pattern B: preset-linked project + shared platform references.
+# Prefer running `python3 scripts/init_project.py` or `openspec preset add sdd-core <git-url>`
+# so OpenSpec writes and pins the exact `sha:` automatically.
+
+presets:
+  - repo: https://github.com/<org>/openspec-sdd-kit.git
+    sha: <40-char-commit-sha-pinned-by-openspec-preset-add>
+    use: [sdd-core]
+
+schema: spec-driven
+
+# Optional: read-only links to shared platform/HAL/protocol spec stores.
+# Including `remote:` lets `openspec doctor` guide teammates where to clone it.
+# references:
+#   - id: shared-platform
+#     remote: https://github.com/<org>/shared-platform-specs.git
+
+context: |
+  Follow AGENTS.md for all domain guardrails and build/test commands.

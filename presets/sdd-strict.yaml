@@ -1,0 +1,56 @@
+schema: spec-driven
+
+rules:
+  proposal:
+    - "Keep concise (<300 words). Explicitly list Out of Scope items and rollback or migration impact."
+  specs:
+    - "Every requirement must include concrete WHEN/THEN scenarios covering both happy paths and failure or boundary conditions."
+    - "Never silently guess external contracts, wire formats, error recovery, timing, or ownership semantics; list unresolved ambiguities under '## Open Questions'."
+  design:
+    - "Document memory/resource budgets, worst-case complexity, concurrency/ISR/thread-safety invariants, and failure-mode recovery."
+  tasks:
+    - "Structure implementation in Red-Green pairs: (1) add failing test(s) directly from delta spec scenarios, (2) implement minimal compliant code to pass."
+    - "Include explicit boundary and error-injection tests for every new or modified contract."
+
+operations:
+  apply:
+    guidance:
+      - "Execute one Red-Green pair at a time: verify the new test FAILS (Red) before writing production code to make it PASS (Green)."
+      - "Never weaken existing test assertions or bypass compiler/linter warnings."
+  archive:
+    guidance:
+      - "Confirm zero unresolved Critical/High review findings, verify the merged living spec diff, and run strict + archived validation."
+
+lifecycle:
+  actions:
+    spec-check:
+      title: Validate Spec & Resolve Open Questions
+      instructions: |
+        1. Run `openspec validate <change> --strict --json` and fix any errors or warnings.
+        2. Check proposal.md, design.md, and delta specs for unresolved "## Open Questions" or ambiguous contracts.
+        3. If anything is unresolved, STOP and ask the user clarifying questions before editing source files.
+
+    run-tests:
+      title: Build, Lint & Run Tests
+      instructions: |
+        Run the full Build, static-analysis/lint, and Test commands declared in AGENTS.md.
+        Zero warnings and 100% test pass rate are mandatory before marking apply complete.
+
+    code-review:
+      title: Mandatory Fresh Read-Only Code Review
+      instructions: |
+        Run a fresh read-only reviewer (separate subagent or clean session with no edit tools) following the `code-review` skill to check `git diff` against:
+        1. Every requirement, scenario, and boundary condition in `openspec/changes/<change>/specs/`.
+        2. Every guardrail in `AGENTS.md` (resource bounds, concurrency/ISR/thread safety, error handling, portability).
+        Report severity-ranked findings with file:line references. All Critical and High findings MUST be resolved before archiving.
+
+  triggers:
+    - on: change.apply.before
+      action: spec-check
+      mode: auto
+    - on: change.apply.completed
+      action: run-tests
+      mode: auto
+    - on: change.archive.before
+      action: code-review
+      mode: auto
