@@ -14,7 +14,7 @@ import re
 import shutil
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 KIT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(KIT_ROOT / "templates" / "scripts"))
@@ -90,6 +90,63 @@ def resolve_preset_source(explicit: str, allow_local: bool, target_dir: Path) ->
             "--allow-local-preset only for local evaluation (never commit machine-local paths)."
         )
     return source
+
+
+def containing_submodule(in_repo_path: str, target_dir: Path) -> str | None:
+    """Return the submodule path from .gitmodules that contains `in_repo_path` ('./a/b'), else None."""
+    gitmodules = target_dir / ".gitmodules"
+    if not gitmodules.is_file() or not shutil.which("git"):
+        return None
+    res = run_cmd(["git", "config", "-f", str(gitmodules), "--get-regexp", r"^submodule\..*\.path$"])
+    if res.returncode != 0:
+        return None
+    rel = PurePosixPath(in_repo_path[2:] if in_repo_path.startswith("./") else in_repo_path)
+    for line in res.stdout.splitlines():
+        parts = line.split(maxsplit=1)
+        if len(parts) == 2:
+            sub = PurePosixPath(parts[1].strip())
+            if rel == sub or sub in rel.parents:
+                return sub.as_posix()
+    return None
+
+
+# Commented submodule checkout in each CI template -> enabled version ({sub} = submodule path)
+CI_SUBMODULE_TOGGLE = {
+    "github": (
+        """        # If the linked preset lives in a submodule (e.g. a family layer), check it out too
+        # (private submodules also need `token:` with read access to them):
+        # with:
+        #   submodules: true
+""",
+        """        # The linked preset lives in the submodule {sub}: check submodules out too
+        # (private submodules also need `token:` with read access to them).
+        with:
+          submodules: true
+""",
+    ),
+    "gitlab": (
+        """    # If the linked preset lives in a submodule (e.g. a family layer), uncomment:
+    # GIT_SUBMODULE_STRATEGY: recursive
+""",
+        """    # The linked preset lives in the submodule {sub}: check submodules out too.
+    GIT_SUBMODULE_STRATEGY: recursive
+""",
+    ),
+}
+
+
+def install_ci(kind: str, src: Path, dest: Path, submodule: str | None) -> None:
+    """Copy a CI template; enable submodule checkout when the linked preset lives in a submodule."""
+    text = src.read_text(encoding="utf-8")
+    if submodule:
+        commented, enabled = CI_SUBMODULE_TOGGLE[kind]
+        if commented in text:
+            text = text.replace(commented, enabled.replace("{sub}", submodule))
+            print(f"Enabled submodule checkout in CI (preset lives in submodule '{submodule}').")
+        else:
+            print(f"WARN: could not enable submodule checkout in {dest}; enable it by hand.", file=sys.stderr)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(text, encoding="utf-8", newline="\n")
 
 
 def build_agents_md() -> str:
@@ -260,6 +317,7 @@ def main(argv: list[str] | None = None) -> int:
         print("Created AGENTS.md.")
 
     # 3. Optional CI workflow
+    preset_submodule = containing_submodule(preset_source, target_dir) if preset_source.startswith("./") else None
     if args.ci == "github":
         ci_dest = target_dir / ".github" / "workflows" / "openspec-validate.yml"
         ci_src = KIT_ROOT / "templates" / "ci" / "github-actions-openspec.yml"
@@ -268,8 +326,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.dry_run:
             print(f"[DRY-RUN] Would install GitHub Actions workflow -> {ci_dest}")
         else:
-            ci_dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(ci_src, ci_dest)
+            install_ci("github", ci_src, ci_dest, preset_submodule)
             print(f"Installed GitHub Actions workflow -> {ci_dest}")
     elif args.ci == "gitlab":
         ci_dest = target_dir / ".gitlab-ci-openspec.yml"
@@ -279,7 +336,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.dry_run:
             print(f"[DRY-RUN] Would install GitLab CI include -> {ci_dest}")
         else:
-            shutil.copyfile(ci_src, ci_dest)
+            install_ci("gitlab", ci_src, ci_dest, preset_submodule)
             print(
                 f"Installed GitLab CI template -> {ci_dest} "
                 "(add 'include: [{ local: .gitlab-ci-openspec.yml }]' to .gitlab-ci.yml)"

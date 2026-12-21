@@ -25,7 +25,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        # If the linked preset lives in a submodule (e.g. a family layer), check it out too:
+        # If the linked preset lives in a submodule (e.g. a family layer), check it out too
+        # (private submodules also need `token:` with read access to them):
         # with:
         #   submodules: true
 

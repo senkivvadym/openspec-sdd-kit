@@ -418,6 +418,30 @@ def test_init_project(failures: list[str]) -> None:
                 failures.append(f"init_project.py in-repo preset path failed:\n{inrepo.stdout}{inrepo.stderr}\n{fam_cfg}")
                 return
             print("  OK in-repo preset: init_project.py links a family preset folder as a repo-relative path")
+            plain_ci = run_cmd(
+                [sys.executable, init_script, "--target", str(fam_proj), "--preset", "fam",
+                 "--preset-source", "sdd/fam", "--skills", "none", "--ci", "github", "--force"]
+            )
+            plain_wf = fam_proj / ".github" / "workflows" / "openspec-validate.yml"
+            if plain_ci.returncode != 0 or "\n        with:\n          submodules: true" in plain_wf.read_text(encoding="utf-8"):
+                failures.append(f"init_project.py enabled submodule checkout for a plain in-repo folder:\n{plain_ci.stdout}{plain_ci.stderr}")
+                return
+
+            # 5b3. Preset inside a submodule (.gitmodules entry): CI must check out submodules
+            (fam_proj / ".gitmodules").write_text('[submodule "fam"]\n\tpath = sdd/fam\n\turl = ../fam.git\n', encoding="utf-8")
+            for kind, wf_rel, needle in (
+                ("github", ".github/workflows/openspec-validate.yml", "\n        with:\n          submodules: true"),
+                ("gitlab", ".gitlab-ci-openspec.yml", "\n    GIT_SUBMODULE_STRATEGY: recursive"),
+            ):
+                sub_ci = run_cmd(
+                    [sys.executable, init_script, "--target", str(fam_proj), "--preset", "fam",
+                     "--preset-source", "sdd/fam", "--skills", "none", "--ci", kind, "--force"]
+                )
+                wf_text = (fam_proj / wf_rel).read_text(encoding="utf-8") if sub_ci.returncode == 0 else ""
+                if sub_ci.returncode != 0 or needle not in wf_text or "submodule sdd/fam" not in wf_text:
+                    failures.append(f"init_project.py did not enable {kind} submodule checkout:\n{sub_ci.stdout}{sub_ci.stderr}\n{wf_text}")
+                    return
+            print("  OK submodule preset: CI checks out submodules only when the preset lives in one (github + gitlab)")
 
         # 5c. Idempotency: re-running without --force must NOT mutate config.yaml or AGENTS.md
         sentinel = "# CUSTOM_USER_SENTINEL"

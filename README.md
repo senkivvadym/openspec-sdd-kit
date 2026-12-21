@@ -87,7 +87,7 @@ Keep this core kit generic. Rules shared by a family of projects live in a small
   python3 /path/to/openspec-sdd-kit/scripts/init_project.py --target . \
     --preset <family> --preset-source sdd/<family> --skills project
   ```
-  OpenSpec records the preset as `path: ../sdd/<family>`, so it is pinned by the submodule commit and works in every clone and in CI (check out submodules there).
+  OpenSpec records the preset as `path: ../sdd/<family>`, so it is pinned by the submodule commit and works in every clone and in CI (`--ci` enables submodule checkout in the CI template; a private submodule also needs a CI token with read access).
 - **Project-specific rules** go under `rules:` / `context:` in the project's `openspec/config.yaml`; they are appended to whichever preset a change uses.
 
 ---

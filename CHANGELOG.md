@@ -7,6 +7,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Sema
 
 ### Added
 - **Family preset from inside the project:** `init_project.py --preset-source <folder-in-target-repo>` (e.g. a family-layer submodule) is accepted without `--allow-local-preset`; OpenSpec records it repo-relative (`path: ../<folder>`), so the submodule commit pins the preset. `--preset` accepts preset names from any `--preset-source`.
+- **CI submodule checkout:** when the linked preset lives inside a git submodule (per `.gitmodules`), `init_project.py --ci github|gitlab` enables submodule checkout in the installed CI template. The templates note that private submodules need a token.
 - **Docs:** README *Families of Projects* (family repo as a submodule at the same path in every project, pointer line in `AGENTS.md`, copied preset); playbook gotcha "presets do not compose" (a change uses exactly one preset; project `rules:`/`context:` are appended).
 
 ### Changed
