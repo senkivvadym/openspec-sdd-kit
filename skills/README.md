@@ -4,15 +4,15 @@ Reusable, stack-agnostic skills authored to the **[Agent Skills open spec (`agen
 
 | Skill | Purpose | On-Demand Assets |
 |---|---|---|
-| [`code-review/`](code-review/SKILL.md) | Fresh read-only review of an active change's `git diff` vs. delta specs & `AGENTS.md` (supersedes `openspec-verify-change` at `change.archive.before`). | [`references/stack-checklists.md`](code-review/references/stack-checklists.md) |
+| [`sdd-change-review/`](sdd-change-review/SKILL.md) | Fresh read-only review of an active change's `git diff` vs. delta specs & `AGENTS.md` (supersedes `openspec-verify-change` at `change.archive.before`). | — (loads a project checklist named in `AGENTS.md`, if any) |
 | [`spec-drift-check/`](spec-drift-check/SKILL.md) | Read-only check comparing living `openspec/specs/` against current code and git history. | — |
 
 ## Routing Sanity Matrix
 
 | User Request / Event | Should Trigger | Should NOT Trigger |
 |---|---|---|
-| "Review my active change before archiving" | `code-review` | `spec-drift-check`, `openspec-verify-change` |
-| "Did teammates' recent commits drift from `openspec/specs/uart`?" | `spec-drift-check` | `code-review` |
-| "Audit this change for zero-heap and boundary bugs" | `code-review` (+ `references/stack-checklists.md`) | `spec-drift-check` |
-| "Fix the failing unit test in `src/codec.cpp`" | *(neither — normal edit / `apply`)* | `code-review`, `spec-drift-check` |
-| "Check critical living specs before firmware release" | `spec-drift-check` | `code-review` |
+| "Review my active change before archiving" | `sdd-change-review` | `spec-drift-check`, `openspec-verify-change` |
+| "Did teammates' recent commits drift from `openspec/specs/uart`?" | `spec-drift-check` | `sdd-change-review` |
+| "Audit this change for zero-heap and boundary bugs" | `sdd-change-review` (+ project checklist from `AGENTS.md`) | `spec-drift-check` |
+| "Fix the failing unit test in `src/codec.cpp`" | *(neither — normal edit / `apply`)* | `sdd-change-review`, `spec-drift-check` |
+| "Check critical living specs before firmware release" | `spec-drift-check` | `sdd-change-review` |

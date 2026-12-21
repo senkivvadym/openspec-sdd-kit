@@ -1,6 +1,6 @@
 ---
 name: spec-drift-check
-description: Performs a read-only drift check comparing living OpenSpec specifications (openspec/specs/) against current source code and recent git history in mixed-team brownfield repositories. Use before proposing a change on an existing capability, after large non-SDD merges, or before a release milestone on critical specs. Do not use to edit specs, modify source code, or review an unarchived change's diff (use code-review for active changes).
+description: Performs a read-only drift check comparing living OpenSpec specifications (openspec/specs/) against current source code and recent git history in mixed-team brownfield repositories. Use before proposing a change on an existing capability, after large non-SDD merges, or before a release milestone on critical specs. Do not use to edit specs, modify source code, or review an unarchived change's diff (use sdd-change-review for active changes).
 license: MIT
 allowed-tools: Read Glob Grep Bash(git log:*) Bash(git status:*) Bash(openspec list:*)
 metadata:

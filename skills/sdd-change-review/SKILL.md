@@ -1,11 +1,11 @@
 ---
-name: code-review
+name: sdd-change-review
 description: Performs a fresh, read-only independent code review of an active OpenSpec change's git diff against its delta specs, design decisions, and the repository's AGENTS.md guardrails. Use before archiving a Tier M or Tier L OpenSpec change (supersedes openspec-verify-change when configured in change.archive.before) or when an independent defect review is requested. Do not use to edit code, write specs, or check living specs against legacy code (use spec-drift-check for living spec drift).
 license: MIT
 allowed-tools: Read Glob Grep Bash(git diff:*) Bash(git status:*) Bash(git log:*)
 metadata:
   author: openspec-sdd-kit
-  version: "1.2"
+  version: "1.3"
 ---
 
 # Fresh Read-Only Code Review
@@ -23,7 +23,7 @@ metadata:
    - `design.md` (including resolved decisions and resource/concurrency notes)
    - `tasks.md`
 3. Current code and test diff (`git diff` against base branch/commit, plus `git status` for untracked files).
-4. Optional stack checklist: if reviewing bare-metal embedded C/C++, Qt C++, or Rust, load [references/stack-checklists.md](references/stack-checklists.md) on demand.
+4. Optional review checklist: if `AGENTS.md` names a review checklist (a file or another skill), load it on demand and apply it alongside the checklist below.
 
 ## Review Checklist
 1. **Spec conformance:** Every `ADDED` and `MODIFIED` requirement + `WHEN`/`THEN` scenario has matching behavior and deterministic test coverage (or an explicit `[HIL]` / `[manual]` verification note for hardware/GUI-only scenarios); every `REMOVED` behavior and obsolete symbol is cleanly removed.
@@ -33,6 +33,8 @@ metadata:
 5. **Test integrity:** Confirm tests assert real observable contracts without weakening prior assertions.
 
 ## Output Format
+Return the report to the caller; this skill never writes files. When the active preset asks for review evidence, the caller saves the report verbatim as `openspec/changes/<change-name>/review.md` so it is archived with the change.
+
 Start with a one-line verdict:
 - **`Verdict: No Critical/High findings.`** or
 - **`Verdict: Blocked — N Critical / M High finding(s).`**

@@ -8,7 +8,7 @@ This guide defines how individuals and teams author, validate, version, and shar
 
 **Yes.** The **[Agent Skills open specification (`agentskills.io`)](https://agentskills.io)** is the current cross-tool open standard for packaging reusable agent procedures.
 
-- **Why standardize on it:** OpenSpec v2.x itself migrated away from custom slash commands (`/opsx:*`) onto standard `.agents/skills/` folders following `agentskills.io`, and major coding agents (Antigravity, Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI, etc.) support `SKILL.md` discovery natively.
+- **Why standardize on it:** OpenSpec v2.x itself migrated away from custom slash commands (`/opsx:*`) onto standard `SKILL.md` folders following `agentskills.io`, and most current coding agents can load `SKILL.md` skills. Discovery folders still differ per tool (see the tip in Section 4).
 - **What it replaces:** Fragile, vendor-locked prompt files (`.cursorrules`, tool-specific custom commands, copy-pasted chat prompts) that fragment teams using mixed IDEs/agents.
 
 ---
@@ -34,7 +34,7 @@ Keep each customization mechanism in its exact lane so rules never bloat or cont
 <skill-name>/
 ├── SKILL.md            # Tier 1: YAML frontmatter (~50-100 tokens at startup)
 │                       # Tier 2: Core procedure (<500 lines, ideally 50-150 lines; loaded on activation)
-├── references/         # Tier 3: Optional deep checklists, schemas, stack overlays (loaded on demand)
+├── references/         # Tier 3: Optional deep checklists, schemas, stack-specific notes (loaded on demand)
 ├── scripts/            # Tier 3: Optional deterministic helper scripts (run without dumping logic into context)
 └── assets/             # Tier 3: Optional templates, fixtures, or static files
 ```
@@ -47,7 +47,7 @@ Keep each customization mechanism in its exact lane so rules never bloat or cont
      - **Negative triggers:** adjacent situations where it MUST NOT fire (*"Do not use to edit code or audit living specs..."*).
    - `license`, `compatibility`, `metadata` *(optional)*: keep minimal (`author`, `version`).
    - `allowed-tools` *(optional, experimental)*: declare least-privilege tool intent (e.g., `Read Glob Grep` for read-only reviewers) and restate the read-only rule in the body for tools that do not enforce the field yet.
-2. **Keep `SKILL.md` lean:** Target **50–150 lines** (hard ceiling: 500 lines). Move stack-specific tables, long examples, and edge-case matrices into `references/` and link them via relative markdown links (`[references/stack-checklists.md](references/stack-checklists.md)`).
+2. **Keep `SKILL.md` lean:** Target **50–150 lines** (hard ceiling: 500 lines). Move stack-specific tables, long examples, and edge-case matrices into `references/` and link them via relative markdown links (`[references/checklist.md](references/checklist.md)`).
 3. **Prefer scripts for deterministic checks:** If a step is mechanical (checksum math, YAML validation, memory-map parsing), put a small script in `scripts/` rather than asking an LLM to eyeball it.
 4. **Curate installed skills:** Every installed skill adds its `name` + `description` to startup context. Remove unused/overlapping skills periodically so routing stays sharp.
 
@@ -61,10 +61,10 @@ Separate **OpenSpec's generated runner skills** from **your team's compound skil
 |---|---|---|
 | **OpenSpec built-in skills** (`openspec`, `openspec-propose`, `openspec-apply-change`, etc.) | **Global** (`openspec init --tools <id> --scope global`) | Pin the `openspec` CLI binary version (`v2.4.1`) in devcontainers/install scripts. *(Use `--scope project` only if hosted cloud coding agents require in-repo skills.)* |
 | **Repo-specific custom skills** (e.g., board flashing, custom simulator rig) | **In-repo** (`.agents/skills/<skill-name>/SKILL.md`) | Committed alongside source code in the repository. Coexists cleanly with OpenSpec because OpenSpec only manages its own `openspec-*` folders. |
-| **Org-wide / family-of-projects skills** (e.g., `code-review`, `spec-drift-check`) | **Central SDD Kit Git Repo** (`skills/<skill-name>/`) synced at a **pinned Git tag/SHA** | Distribute via `scripts/init_project.py` or `templates/scripts/sync_skills.py` into either `.agents/skills/` (per-repo, cloud-agent safe) or `~/.agents/skills/` (global, zero repo noise). |
+| **Org-wide / family-of-projects skills** (e.g., `sdd-change-review`, `spec-drift-check`) | **Central SDD Kit Git Repo** (`skills/<skill-name>/`) synced at a **pinned Git tag/SHA** | Distribute via `scripts/init_project.py` or `templates/scripts/sync_skills.py` into either `.agents/skills/` (per-repo, cloud-agent safe) or `~/.agents/skills/` (global, zero repo noise). |
 
 > [!TIP]
-> **Cross-tool discovery note (mixed teams with Claude Code):** `.agents/skills/` (project-local) and `~/.agents/skills/` (user-global) are the universal discovery roots across modern `agentskills.io`-compliant agents. For mixed teams that include **Claude Code** (which prioritizes `CLAUDE.md` over `AGENTS.md` if present and reads `.claude/skills/`), avoid brittle filesystem symlinks — instead pass `--claude-shim` (creates a 1-line `CLAUDE.md` containing `@AGENTS.md`) and `--also-claude` (mirrors synced skills into `.claude/skills/` alongside `.agents/skills/`) when running `scripts/init_project.py` or `templates/scripts/sync_skills.py`.
+> **Tool-neutral discovery:** The kit's portable contract is `AGENTS.md` plus `.agents/skills/` (project) or `~/.agents/skills/` (user). Discovery folders and instruction-file precedence still differ between agent tools, so check your tool's documentation. The kit never generates tool-specific files. If a tool only reads its own skills folder, sync into it on the developer machine with `templates/scripts/sync_skills.py --target <that-folder>`. Whether a project commits any tool-specific files is the project's own decision.
 
 ---
 

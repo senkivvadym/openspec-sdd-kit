@@ -3,6 +3,24 @@
 All notable changes to `openspec-sdd-kit` are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning (`vMAJOR.MINOR.PATCH`).
 
+## [Unreleased]
+
+### Added
+- **Family preset from inside the project:** `init_project.py --preset-source <folder-in-target-repo>` (e.g. a family-layer submodule) is accepted without `--allow-local-preset`; OpenSpec records it repo-relative (`path: ../<folder>`), so the submodule commit pins the preset. `--preset` accepts preset names from any `--preset-source`.
+- **Docs:** README *Families of Projects* (family repo as a submodule at the same path in every project, pointer line in `AGENTS.md`, copied preset); playbook gotcha "presets do not compose" (a change uses exactly one preset; project `rules:`/`context:` are appended).
+
+### Changed
+- **Tool/model neutrality:** removed `--claude-shim` / `--also-claude` and every tool-specific path from `init_project.py` and `sync_skills.py`; the portable contract is `AGENTS.md` + `.agents/skills/`. Use `sync_skills.py --target <dir>` for a tool-specific skills folder on a developer machine. `verify_kit.py` fails if onboarding creates unexpected top-level files.
+- **Renamed skill** `code-review` -> `sdd-change-review` (avoids clashing with agent tools' built-in commands). The lifecycle action id stays `code-review`.
+- **Verification ladder:** `AGENTS.base.md` and presets no longer assume host tests exist. Projects declare the levels they have (build, automated tests, `[HIL]`, `[manual]`); untagged scenarios mean automated tests, all others carry a tag. `run-tests` lists pending `[HIL]`/`[manual]` checks.
+- **`sdd-strict`:** saves the fresh review report as `openspec/changes/<change>/review.md` (archived with the change as review evidence); Red-Green pairs apply to host-testable logic, other tasks pair with a tagged verification task.
+- **OpenSpec installation** uses OpenSpec's official installer (`OPENSPEC_VERSION` pin, `SHA256SUMS` verification) in docs, the kit's CI and the project CI templates; CI templates note that submodules must be checked out when the preset lives in one.
+- **`.gitattributes`:** `* text=auto eol=lf` for every text file (fixes CRLF-dirty checkouts on Windows/WSL and `-dirty` skill version stamps).
+
+### Removed
+- `templates/scripts/install_openspec.py` (superseded by the official installer and `openspec install <version>`).
+- **Stack overlays** (`templates/agents/overlays/embedded-cpp|qt-cpp|rust.md`, `--stack`) and **stack review checklists** (`skills/sdd-change-review/references/stack-checklists.md`). Stack/domain rules belong to family layers or projects; the review skill loads a checklist named in the project's `AGENTS.md`, if any.
+
 ## [1.0.0] - 2026-12-19
 
 **Pinned OpenSpec CLI:** `v2.4.1` (standalone native binary, zero Node.js)

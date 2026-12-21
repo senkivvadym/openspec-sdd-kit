@@ -4,7 +4,7 @@
 - **Tier S** (typo, comment, build-flag tweak, obvious single-file bugfix with no behavioral contract change):
   Skip OpenSpec. Edit directly, obey guardrails below, and run the Verification Harness.
 - **Tier M** (new feature, behavioral contract change, protocol/API/IPC modification, multi-module refactor):
-  Use OpenSpec (`explore` -> `propose` -> `spec-check` -> Red-Green `apply` -> fresh read-only `code-review` -> `archive`). For multi-file non-behavioral refactors/CI work, set `skip_specs: true` in `.openspec.yaml`.
+  Use OpenSpec (`explore` -> `propose` -> `spec-check` -> Red-Green `apply` -> fresh read-only review (`sdd-change-review` skill) -> `archive`). For multi-file non-behavioral refactors/CI work, set `skip_specs: true` in `.openspec.yaml`.
 - **Tier L** (multi-session or architectural work):
   Use OpenSpec and record fresh-session handoff notes directly in `openspec/changes/<name>/tasks.md` (or an ephemeral, git-excluded `PROGRESS.md`).
 
@@ -15,9 +15,12 @@
 
 ## Core Guardrails
 - Keep core business/protocol logic decoupled from platform I/O so it runs cleanly in fast host tests.
-- Every bugfix or behavioral change must have deterministic test coverage (or an explicit `[HIL]` / `[manual]` check for hardware/GUI-only paths) before merge.
+- Every bugfix or behavioral change must name its verification before merge: a deterministic automated test, or a tagged `[compile-check]` / `[HIL]` / `[manual]` check from the levels declared below.
 
 ## Verification Harness
-- Build: `<replace with exact build command enforcing warnings-as-errors>`
-- Test: `<replace with exact automated test command>`
-- Spec gate: `openspec validate --all --strict --json`
+Declare only the verification levels this project actually has and delete the rest. A spec scenario without a tag is verified by an automated test; tag every other scenario with the level that proves it (`[compile-check]` = proved by a successful build, e.g. static assertions).
+- **Build** (warnings as errors): `<exact build command>`
+- **Automated tests:** `<exact test command, or "none yet">`
+- **`[HIL]` hardware / on-target checks:** `<procedure or rig reference, if any>`
+- **`[manual]` manual / system-level checks:** `<procedure reference, if any>`
+- **Spec gate:** `openspec validate --all --strict --json`

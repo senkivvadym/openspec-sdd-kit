@@ -10,13 +10,13 @@ All helper scripts are **stdlib-only Python 3.9+** (zero `pip` dependencies, sin
 
 | Path | Purpose |
 |---|---|
-| [`scripts/init_project.py`](scripts/init_project.py) | **One-command project onboarding:** initializes `openspec/`, links a preset (or standalone config), generates `AGENTS.md` (+ optional stack overlay), adds CI, optional `CLAUDE.md` shim, syncs skills, and verifies the setup. |
+| [`scripts/init_project.py`](scripts/init_project.py) | **One-command project onboarding:** initializes `openspec/`, links a preset (or standalone config), generates a stack-agnostic `AGENTS.md`, adds CI, syncs skills, and verifies the setup. |
 | [`docs/OPENSPEC_PLAYBOOK.md`](docs/OPENSPEC_PLAYBOOK.md) | Complete engineering playbook: Tier S/M/L sizing, repo topologies, greenfield/brownfield/stealth onboarding, day-to-day workflow, Git/CI, drift control, and team consistency. |
 | [`docs/AGENT_SKILLS_GUIDE.md`](docs/AGENT_SKILLS_GUIDE.md) | Best-practice guide to `agentskills.io`: `AGENTS.md` vs. Skill vs. OpenSpec vs. MCP boundaries, progressive disclosure, trigger craft, promotion loop, and security hygiene. |
 | [`presets/sdd-core.yaml`](presets/sdd-core.yaml) | Linkable OpenSpec `v2.4+` preset: `spec-check` (`auto`) + Red-Green apply + `run-tests` (`auto`) + fresh read-only `code-review` (`suggest`). |
 | [`presets/sdd-strict.yaml`](presets/sdd-strict.yaml) | Strict/safety-critical preset: same loop with mandatory (`auto`) `code-review` and explicit resource/timing/failure-mode design rules. |
-| [`skills/`](skills/README.md) | Shared, stack-agnostic `agentskills.io` skills (`code-review` with on-demand `references/stack-checklists.md`, and `spec-drift-check`). |
-| [`templates/`](templates/agents/AGENTS.base.md) | `AGENTS.base.md` + stack overlays (`embedded-cpp`, `qt-cpp`, `rust`), `openspec/config.yaml` starters, path-filtered GitHub/GitLab CI, and Python installer/sync scripts. |
+| [`skills/`](skills/README.md) | Shared, stack-agnostic `agentskills.io` skills (`sdd-change-review` and `spec-drift-check`). |
+| [`templates/`](templates/agents/AGENTS.base.md) | Stack-agnostic `AGENTS.base.md`, `openspec/config.yaml` starters, path-filtered GitHub/GitLab CI, and the skills sync script. |
 | [`scripts/verify_kit.py`](scripts/verify_kit.py) | Cross-platform verification suite testing skills (`agentskills.io`), live `openspec preset add`, standalone config, version parity, and end-to-end `init_project.py`. |
 
 ---
@@ -26,14 +26,21 @@ All helper scripts are **stdlib-only Python 3.9+** (zero `pip` dependencies, sin
 *(Use `python` on Windows or `python3` on Linux/macOS.)*
 
 ### Step 1: Machine Setup (Run Once per Developer / Container)
-Install the pinned OpenSpec `v2.4.1` binary (`SHA256SUMS` verified, telemetry disabled) and global OpenSpec runner skills:
+Install the pinned OpenSpec `v2.4.1` binary with OpenSpec's official installer (it verifies the release's `SHA256SUMS`), disable telemetry, and install OpenSpec's runner skills globally:
 
 ```bash
-python3 templates/scripts/install_openspec.py
+# Linux / macOS (official installer: pinned version, SHA256SUMS verified)
+curl -fsSL https://openspec.dev/cli/install.sh | OPENSPEC_VERSION=v2.4.1 sh
+# Windows (PowerShell)
+$env:OPENSPEC_VERSION = "v2.4.1"; irm https://openspec.dev/cli/install.ps1 | iex
+
+openspec config set telemetry.enabled false   # or export OPENSPEC_TELEMETRY=0
 openspec init --tools <your-tool-id> --scope global
 ```
 
-*(Common `--tools` IDs: `antigravity`, `claude`, `cursor`, `codex`, `github-copilot`, `agents`.)*
+Later upgrades: `openspec install <version>`.
+
+*(Run `openspec init --help` for the list of supported `--tools` IDs.)*
 
 ### Step 2: Onboard Any Target Project (One Command — Zero Copy-Paste)
 Run `init_project.py` pointing at your target repository (add `--dry-run` first to preview):
@@ -44,42 +51,44 @@ python3 scripts/init_project.py \
   --target /path/to/my-device-fw \
   --preset sdd-strict \
   --preset-source https://github.com/<org>/openspec-sdd-kit.git \
-  --stack embedded-cpp \
   --ci github \
   --skills project
 
 # Solo or self-contained repo (zero dependency on a second Git repo):
-python3 scripts/init_project.py --target /path/to/my-qt-app --preset standalone --stack qt-cpp --skills global
+python3 scripts/init_project.py --target /path/to/my-app --preset standalone --skills global
 ```
 
 **Available options:**
-- `--preset`: any preset under `presets/*.yaml` (`sdd-core` *(default)*, `sdd-strict`, or org-added presets) or `standalone`
-- `--preset-source`: auto-detects `git remote get-url origin` on this kit repo if set; otherwise pass a Git URL (use `--allow-local-preset` only for local offline testing — never commit machine-local paths)
-- `--stack`: `none` *(default)* or any overlay under `templates/agents/overlays/*.md` (`embedded-cpp`, `qt-cpp`, `rust`, or org-added overlays)
+- `--preset`: `sdd-core` *(default)*, `sdd-strict`, `standalone`, or any preset name available at `--preset-source` (e.g. a family preset)
+- `--preset-source`: a Git URL, or a folder **inside the target repo** (e.g. a family-layer submodule; stored repo-relative). Auto-detects `git remote get-url origin` on this kit if omitted (use `--allow-local-preset` only for local offline testing — never commit machine-local paths)
 - `--ci`: `none` *(default)*, `github`, or `gitlab`
 - `--skills`: `global` *(default for solo)*, `project` *(recommended for multi-dev teams — commits `.agents/skills/` so teammates never need to clone this repo)*, or `none`
-- **Mixed-team Claude Code support:** add `--claude-shim` (creates 1-line `CLAUDE.md` containing `@AGENTS.md`) and `--also-claude` (mirrors synced skills into `.claude/skills/`)
 
-Then edit the Build/Test commands in `<target>/AGENTS.md` and commit.
+Then fill in the verification levels in `<target>/AGENTS.md` and commit.
 
 ---
 
-## Adopting Inside a Private Organization (Mirror / Upstream-Tracked Repo)
+## Families of Projects (Shared Org or Product-Family Layer)
 
-GitHub does not allow private forks of public repos, so the cleanest org setup is a **private upstream-tracked repo with additive-only extensions**:
+Keep this core kit generic. Rules shared by a family of projects live in a small **family repository**, mounted as a **git submodule at the same path in every project** (e.g. `sdd/<family>/`). Updating the family layer is then an ordinary submodule bump; no sync scripts or extra version pins are needed.
 
-1. **Create private org repo** (e.g. `acme/openspec-sdd-kit`), push a tagged release of this core repo to `main`, and keep `upstream` pointing here.
-2. **Extend additively (zero merge conflicts):** Never edit core upstream files (`presets/sdd-core.yaml`, `scripts/*.py`, `skills/code-review/`). Add org assets under your own prefix (`presets/acme-embedded.yaml`, `templates/agents/overlays/acme-stm32.md`, `skills/acme-hil-test/SKILL.md`). Both `init_project.py` and `verify_kit.py` discover them automatically.
-3. **Sync upstream releases cleanly:**
-   ```bash
-   git fetch upstream --tags
-   git checkout -b chore/sync-upstream-v1.1.0
-   git merge v1.1.0
-   python3 scripts/verify_kit.py
-   ```
-4. **Upgrade downstream projects without extra clones:**
-   - Presets: `openspec preset update && openspec validate --all --strict --json`
-   - Pinned skills: `python3 sync_skills.py --repo https://github.com/acme/openspec-sdd-kit.git --ref v1.1.0 --target .agents/skills`
+```text
+<family>-sdd/                     # own repo, mounted in each project at sdd/<family>/
+├── AGENTS.<family>.md            # family rules (constitution)
+├── presets/<family>.yaml         # self-contained preset: copy of a core preset + family rules
+└── skills/<family>-<name>/       # family skills, listed by path in AGENTS.<family>.md
+```
+
+- **Rules:** each project's `AGENTS.md` keeps its own content and adds one line: *"Before any task, also read and follow `sdd/<family>/AGENTS.<family>.md`."* (`AGENTS.md` has no include mechanism.)
+- **Preset:** OpenSpec presets do not compose (a change uses exactly one preset), so the family preset is a full copy of `sdd-core` or `sdd-strict` plus the family rules. Record the source in its first line, e.g. `# copied from openspec-sdd-kit presets/sdd-strict.yaml @ v1.1.0`. When upgrading, port upstream changes with `git diff v1.1.0..v1.2.0 -- presets/sdd-strict.yaml`.
+- **Onboard a project:**
+  ```bash
+  git submodule add <family-sdd-repo-url> sdd/<family>
+  python3 /path/to/openspec-sdd-kit/scripts/init_project.py --target . \
+    --preset <family> --preset-source sdd/<family> --skills project
+  ```
+  OpenSpec records the preset as `path: ../sdd/<family>`, so it is pinned by the submodule commit and works in every clone and in CI (check out submodules there).
+- **Project-specific rules** go under `rules:` / `context:` in the project's `openspec/config.yaml`; they are appended to whichever preset a change uses.
 
 ---
 

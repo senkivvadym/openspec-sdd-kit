@@ -104,22 +104,27 @@ flowchart TD
 ```
 
 Ready-to-use starters live under [`templates/`](../templates/):
-- `templates/agents/AGENTS.base.md` + `templates/agents/overlays/{embedded-cpp,qt-cpp,rust}.md`
+- `templates/agents/AGENTS.base.md` (stack-agnostic; add your own stack/domain rules to the generated `AGENTS.md`)
 - `templates/openspec/config.preset.yaml` and `config.standalone.yaml`
 - `templates/ci/github-actions-openspec.yml` and `gitlab-ci-openspec.yml`
-- `templates/scripts/install_openspec.py` and `sync_skills.py` (stdlib-only Python 3.9+)
+- `templates/scripts/sync_skills.py` (stdlib-only Python 3.9+)
 
 ---
 
 ## 4. How to Start (Day-0 Onboarding)
 
 ### 4.1 Machine / Container Setup (Pinned Binary)
-Pin the exact OpenSpec release tag with `SHA256SUMS` verification using `templates/scripts/install_openspec.py`:
-- Installs pinned `v2.4.1` across Windows/macOS/Linux (including Alpine musl) and disables telemetry (`openspec config set telemetry.enabled false`).
-- Then install OpenSpec's built-in runner skills globally once per machine:
+Pin the exact OpenSpec release with OpenSpec's official installer (handles Windows/macOS/Linux including Alpine musl, and verifies the release's `SHA256SUMS`), disable telemetry, and install OpenSpec's built-in runner skills globally once per machine:
   ```bash
+  # Linux / macOS (official installer: pinned version, SHA256SUMS verified)
+  curl -fsSL https://openspec.dev/cli/install.sh | OPENSPEC_VERSION=v2.4.1 sh
+  # Windows (PowerShell)
+  $env:OPENSPEC_VERSION = "v2.4.1"; irm https://openspec.dev/cli/install.ps1 | iex
+  
+  openspec config set telemetry.enabled false   # or export OPENSPEC_TELEMETRY=0
   openspec init --tools <your-tool-id> --scope global
   ```
+- Upgrade later with `openspec install <version>`; bake the same commands into devcontainers/Dockerfiles.
   *(Use `--scope project` **only** if hosted cloud coding agents must read skills from inside the checked-out repository.)*
 - Sync shared kit skills (from a pinned Git tag/commit) via `templates/scripts/sync_skills.py`.
 
@@ -132,22 +137,21 @@ python3 scripts/init_project.py \
   --target /path/to/my-device-fw \
   --preset sdd-strict \
   --preset-source https://github.com/<org>/openspec-sdd-kit.git \
-  --stack embedded-cpp \
   --ci github \
   --skills global
 
 # Solo or self-contained repo:
-python3 scripts/init_project.py --target /path/to/my-qt-app --preset standalone --stack qt-cpp
+python3 scripts/init_project.py --target /path/to/my-app --preset standalone
 ```
 
 What `init_project.py` automates safely (never overwriting an existing `AGENTS.md` or `openspec/config.yaml` unless `--force`):
 1. Runs `openspec init --tools <tools>` (if `openspec/` does not already exist).
 2. Links `sdd-core` or `sdd-strict` via `openspec preset add` (or copies `config.standalone.yaml` when `--preset standalone`) and adds the 1-line `Follow AGENTS.md...` context pointer.
-3. Generates `AGENTS.md` from `AGENTS.base.md` + your chosen stack overlay (`none`, `embedded-cpp`, `qt-cpp`, `rust`).
+3. Generates a stack-agnostic `AGENTS.md` from `AGENTS.base.md` (add your stack/domain rules to it).
 4. Optionally installs path-filtered CI (`github` or `gitlab`) and syncs shared skills (`global` or `project`).
 5. Runs `openspec validate --all --strict --json` and `openspec lifecycle actions` to verify the setup immediately.
 
-After running `init_project.py`, fill in your repo's exact Build/Test commands in `AGENTS.md` and commit the Day-0 scaffolding.
+After running `init_project.py`, fill in the verification levels your repo actually has (build, automated tests, `[HIL]`, `[manual]`) in `AGENTS.md` and commit the Day-0 scaffolding.
 
 ### 4.3 Brownfield First-Change Strategy
 1. **Do NOT spec the existing codebase upfront.** Run `init_project.py` (Section 4.2) and commit the lightweight Day-0 scaffolding.
@@ -202,7 +206,7 @@ flowchart LR
 5. **Build & Test Gate (`change.apply.completed` → `run-tests`):**
    - Run the Build (warnings-as-errors) and Test commands declared in `AGENTS.md`.
 6. **Fresh Read-Only Code Review (`change.archive.before` → `code-review`):**
-   - Spawn a **fresh read-only reviewer** (separate subagent or clean session with no edit tools) using the `code-review` skill to audit `git diff` against delta specs and `AGENTS.md`. *(Supersedes OpenSpec's built-in `openspec-verify-change` when enabled so you don't double-run overlapping reviews.)*
+   - Spawn a **fresh read-only reviewer** (separate subagent or clean session with no edit tools) using the `sdd-change-review` skill to audit `git diff` against delta specs and `AGENTS.md`. *(Supersedes OpenSpec's built-in `openspec-verify-change` when enabled so you don't double-run overlapping reviews.)*
    - Fix all Critical/High findings (and worthwhile Medium boundary/safety catches), then re-run tests.
 7. **Archive / Sync:**
    - **Long-lived Tier L change not ready to close?** Use the `sync` workflow (`openspec-sync-specs`) to fold completed deltas into `openspec/specs/` while keeping the change active.
@@ -247,14 +251,16 @@ openspec validate --all --strict --archived --json
 
 ## 7. Team & Cross-Team Consistency Architecture
 
-Even when teammates use different AI tools (Antigravity, Claude Code, Cursor, Copilot, Codex) across multiple projects, consistency is enforced by **four locked layers**:
+Even when teammates use different AI coding agents and model providers across multiple projects, consistency is enforced by **four locked layers**:
 
 | Layer | Mechanism | Shared Via | Analog |
 |---|---|---|---|
-| **1. Tooling Driver** | Pinned `openspec` binary (`v2.4.1`) + global `openspec-*` runner skills | `install_openspec.py` / devcontainer / Dockerfile | Pinned `cmake` / `cargo` binary |
+| **1. Tooling Driver** | Pinned `openspec` binary (`v2.4.1`) + global `openspec-*` runner skills | official installer (`OPENSPEC_VERSION`) / devcontainer / Dockerfile | Pinned `cmake` / `cargo` binary |
 | **2. Workflow Contract** | `openspec/config.yaml` + SHA-pinned **`openspec preset`** (`sdd-core` / `sdd-strict`) | Committed in repo + this `openspec-sdd-kit` repo | Shared build/lint presets |
 | **3. Compound Knowledge** | `AGENTS.md` + living `openspec/specs/` + versioned **`agentskills.io`** skills | Committed in repo + pinned tag sync from `skills/` | Shared internal libraries |
 | **4. Objective Gate** | Warnings-as-errors build, automated tests, `openspec validate --strict`, CI | Committed harness + path-filtered CI | Automated test suite |
+
+**Families of projects:** add a small family repository, mounted as a submodule at the same path in every project (README: *Families of Projects*). It owns the family preset (linked by repo-relative path), the family rules (referenced from each project's `AGENTS.md`), and family skills; each project keeps its own specs.
 
 See [`docs/AGENT_SKILLS_GUIDE.md`](AGENT_SKILLS_GUIDE.md) for the complete `agentskills.io` authoring standard, progressive disclosure rules, compound promotion loop, and security hygiene.
 
@@ -262,6 +268,7 @@ See [`docs/AGENT_SKILLS_GUIDE.md`](AGENT_SKILLS_GUIDE.md) for the complete `agen
 
 ## 8. Field-Tested Gotchas & Anti-Patterns (`v2.4.1`)
 
+- **Presets do not compose:** A change uses exactly **one** preset (the first linked one, or `openspec new change --preset <name>`); linking two presets does not merge their rules. Project-level `rules:` / `context:` in `openspec/config.yaml` *are* appended on top of the chosen preset. Family layers therefore ship a self-contained copy (see the README section *Families of Projects*).
 - **YAML colons in `config.yaml` / `presets/*.yaml` lists:** Any unquoted list item containing `: ` (colon + space) is parsed by YAML as a mapping and **silently ignored** by OpenSpec. Always double-quote rule/guidance strings.
 - **Strict scenario formatting:** Scenarios **must** use `#### Scenario: <name>` (exactly 4 `#`s) with both `WHEN`/`GIVEN` and `THEN`. Requirement descriptions over 500 characters fail `validate --strict` (move details into scenarios).
 - **`## Purpose` rule:** Include `## Purpose` (50+ chars) **only** for brand-new capabilities; omit it on deltas for existing capabilities.

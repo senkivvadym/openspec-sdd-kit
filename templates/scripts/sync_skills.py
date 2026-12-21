@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Sync agentskills.io-compliant skills from a local openspec-sdd-kit checkout or
+"""Sync agentskills.io-compliant skills from a local kit checkout or
 a remote Git repository (--repo / --ref) into global (~/.agents/skills) or
-project-local (.agents/skills) directories.
-Optionally mirrors into .claude/skills (--also-claude) for Claude Code teams.
+project-local (.agents/skills) directories, or any explicit --target directory
+(e.g. a tool-specific skills folder on a developer machine).
 Never modifies OpenSpec's own openspec-* skills or unrelated user skills.
 """
 
@@ -69,37 +69,14 @@ def fetch_remote_source(repo_url: str, ref: str, tmp_dir: Path) -> Path:
     return clone_dir
 
 
-def resolve_dest_roots(
-    *,
-    use_global: bool,
-    target_dir: Path | None,
-    also_claude: bool,
-) -> list[Path]:
+def resolve_dest_root(*, use_global: bool, target_dir: Path | None) -> Path:
     if use_global and target_dir is not None:
         raise ValueError("Specify either --global or --target, not both.")
-
     if use_global:
-        roots = [Path.home() / ".agents" / "skills"]
-        if also_claude:
-            roots.append(Path.home() / ".claude" / "skills")
-        return roots
-
+        return Path.home() / ".agents" / "skills"
     if target_dir is not None:
-        roots = [target_dir]
-        if also_claude:
-            if target_dir.name != "skills" or target_dir.parent.name != ".agents":
-                raise ValueError(
-                    "--also-claude with --target requires --target to end with '.agents/skills' "
-                    f"(got: {target_dir}) so sibling '.claude/skills' stays inside the same repo."
-                )
-            roots.append(target_dir.parent.parent / ".claude" / "skills")
-        return roots
-
-    cwd = Path.cwd()
-    roots = [cwd / ".agents" / "skills"]
-    if also_claude:
-        roots.append(cwd / ".claude" / "skills")
-    return roots
+        return target_dir
+    return Path.cwd() / ".agents" / "skills"
 
 
 def sync_skills(
@@ -107,7 +84,6 @@ def sync_skills(
     *,
     use_global: bool = False,
     target_dir: Path | None = None,
-    also_claude: bool = False,
     dry_run: bool = False,
     rev_override: str = "",
 ) -> int:
@@ -121,36 +97,31 @@ def sync_skills(
     if not skill_dirs:
         raise RuntimeError(f"No valid skills (folders containing SKILL.md) found under {skills_root}")
 
-    dest_roots = resolve_dest_roots(
-        use_global=use_global,
-        target_dir=target_dir,
-        also_claude=also_claude,
-    )
+    dest_root = resolve_dest_root(use_global=use_global, target_dir=target_dir)
 
     source_rev = rev_override or detect_kit_rev(source_dir)
     print(f"Source: {skills_root} (rev: {source_rev})")
 
     synced = 0
-    for dest_root in dest_roots:
-        print(f"Target: {dest_root}")
-        if not dry_run:
-            dest_root.mkdir(parents=True, exist_ok=True)
+    print(f"Target: {dest_root}")
+    if not dry_run:
+        dest_root.mkdir(parents=True, exist_ok=True)
 
-        for skill_dir in skill_dirs:
-            name = skill_dir.name
-            if name.startswith("openspec"):
-                print(f"WARN: skipping reserved OpenSpec skill name: {name}", file=sys.stderr)
-                continue
-            dest = dest_root / name
-            if dry_run:
-                print(f"[DRY-RUN] Would sync skill '{name}' -> {dest}")
-            else:
-                if dest.exists():
-                    shutil.rmtree(dest)
-                shutil.copytree(skill_dir, dest)
-                (dest / ".kit-version").write_text(f"{source_rev}\n", encoding="utf-8", newline="\n")
-                print(f"Synced skill '{name}' -> {dest}")
-            synced += 1
+    for skill_dir in skill_dirs:
+        name = skill_dir.name
+        if name.startswith("openspec"):
+            print(f"WARN: skipping reserved OpenSpec skill name: {name}", file=sys.stderr)
+            continue
+        dest = dest_root / name
+        if dry_run:
+            print(f"[DRY-RUN] Would sync skill '{name}' -> {dest}")
+        else:
+            if dest.exists():
+                shutil.rmtree(dest)
+            shutil.copytree(skill_dir, dest)
+            (dest / ".kit-version").write_text(f"{source_rev}\n", encoding="utf-8", newline="\n")
+            print(f"Synced skill '{name}' -> {dest}")
+        synced += 1
 
     return synced
 
@@ -163,7 +134,7 @@ def main(argv: list[str] | None = None) -> int:
         "--source",
         type=Path,
         default=None,
-        help="Local openspec-sdd-kit repository root (default: auto-detected from script location)",
+        help="Local kit repository root containing skills/ (default: auto-detected from script location)",
     )
     parser.add_argument(
         "--repo",
@@ -185,12 +156,7 @@ def main(argv: list[str] | None = None) -> int:
         "--target",
         type=Path,
         default=None,
-        help="Explicit destination directory (e.g., <repo>/.agents/skills)",
-    )
-    parser.add_argument(
-        "--also-claude",
-        action="store_true",
-        help="Also mirror skills into .claude/skills alongside .agents/skills",
+        help="Explicit destination directory (e.g., <repo>/.agents/skills or a tool-specific skills folder)",
     )
     parser.add_argument(
         "--dry-run",
@@ -215,7 +181,6 @@ def main(argv: list[str] | None = None) -> int:
                     fetched,
                     use_global=args.use_global,
                     target_dir=target_dir,
-                    also_claude=args.also_claude,
                     dry_run=args.dry_run,
                     rev_override=rev,
                 )
@@ -225,7 +190,6 @@ def main(argv: list[str] | None = None) -> int:
                 src,
                 use_global=args.use_global,
                 target_dir=target_dir,
-                also_claude=args.also_claude,
                 dry_run=args.dry_run,
             )
     except Exception as exc:
