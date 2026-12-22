@@ -9,7 +9,7 @@ rules:
   proposal:
     - "Keep concise (<300 words). Explicitly list Out of Scope items."
   specs:
-    - "Every requirement must include concrete WHEN/THEN scenarios. Untagged scenarios are verified by automated tests; tag every other scenario with the verification level that proves it ([compile-check], [HIL], or [manual]) as declared in AGENTS.md."
+    - "Every requirement must include concrete WHEN/THEN scenarios. Untagged scenarios are verified by automated tests; tag every other scenario with the verification level that proves it ([compile-check], [HIL], or [manual]) as declared in AGENTS.md. The tag comes first in the scenario name: '#### Scenario: [HIL] <name>'."
     - "Never silently guess external contracts, error recovery, timing, or ownership semantics; list unresolved ambiguities under '## Open Questions'."
   design:
     - "Document resource, performance, concurrency, or target-specific impacts."
