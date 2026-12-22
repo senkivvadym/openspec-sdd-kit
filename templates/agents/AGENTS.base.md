@@ -4,13 +4,15 @@
 - **Tier S** (typo, comment, build-flag tweak, obvious single-file bugfix with no behavioral contract change):
   Skip OpenSpec. Edit directly, obey guardrails below, and run the Verification Harness.
 - **Tier M** (new feature, behavioral contract change, protocol/API/IPC modification, multi-module refactor):
-  Use OpenSpec (`explore` -> `propose` -> `spec-check` -> Red-Green `apply` -> fresh read-only review (`sdd-change-review` skill) -> `[HIL]`/`[manual]` checks, if any, done or explicitly skipped (`verification.md`) -> `archive`). For multi-file non-behavioral refactors/CI work, set `skip_specs: true` in `.openspec.yaml`.
+  Use OpenSpec (`explore` -> `propose` -> `spec-check` -> Red-Green `apply` -> fresh read-only review (`sdd-change-review` skill) -> `[HIL]`/`[manual]` checks, if any, done or explicitly skipped (`verification.md`) -> pull request approved -> `archive` -> merge). For multi-file non-behavioral refactors/CI work, set `skip_specs: true` in `.openspec.yaml`.
 - **Tier L** (multi-session or architectural work):
   Use OpenSpec and record fresh-session handoff notes directly in `openspec/changes/<name>/tasks.md` (or an ephemeral `PROGRESS.md`, listed in `.gitignore`).
 
 ## Running the OpenSpec Workflow
 - **Tier M/L, step by step:** `openspec new change <name>`, then for each artifact (`proposal`, `specs`, `design`, `tasks`) run `openspec instructions <artifact> --change <name>`, write it, and pause for review. Continue with `openspec instructions apply` and `openspec instructions archive` (`--change <name> --json`) and run the actions in their `lifecycle` block. This works in every tool; the `openspec-propose` skill writes all artifacts at once and skips these reviews.
 - Push a change only once its specs exist: strict validation rejects a proposal without specs.
+- **Base branch:** `<branch>`. Changes start from it and their pull requests target it. Update a change branch by merging the base branch into it. Never rebase or squash: reviews and checks refer to commits by hash.
+- **Pull request before archive:** open it when the code is reviewed and every check is closed. Archive as the last commit, after approval, because an archived change is not edited any more. Then merge with a merge commit.
 - **Self-contained:** the repository holds everything the workflow needs. A ticket ID or link is only a label: copy the relevant facts into the change, so it can be understood without opening an external tool. No step may require access to an issue tracker, chat, or hosting platform.
 - **Unrelated defects found on the way:** do not fix them in the current change. List them under `## Found Along the Way` in `design.md` and tell the user, who decides whether to record them in the project's issue tracker.
 

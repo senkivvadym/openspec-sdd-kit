@@ -47,15 +47,16 @@ lifecycle:
         1. Every requirement, scenario, and boundary condition in `openspec/changes/<change>/specs/`.
         2. Every guardrail in `AGENTS.md` (resource bounds, concurrency/ISR/thread safety, error handling, portability).
         Report severity-ranked findings with file:line references. All Critical and High findings MUST be resolved before archiving.
-        Save the final report verbatim as `openspec/changes/<change>/review.md` (review evidence, archived with the change), including the reviewed commit. After fixes, review only the new diff and append that report.
+        Save the final report verbatim as `openspec/changes/<change>/review.md` (review evidence, archived with the change), including the reviewed commit. For each fix, add a task to tasks.md; when it is done, repeat every `change.apply.completed` action. The repeat review covers only the new diff; append its report.
         Run this before any [HIL] or [manual] check, so that a fix does not invalidate their results. The reviewed code must be committed first; ask the user if you may not commit.
 
     final-check:
       title: Close Verification & Confirm the Review Still Applies
       instructions: |
         1. Read `openspec/changes/<change>/verification.md`, if it exists. Every check must be `done` with the expected result, or `skipped` with its reason and what stays unverified. For any `open` or `failed` check, STOP and ask the user.
-        2. Compare the code with the commit named in review.md: `git diff --stat <reviewed-commit> -- . ":(exclude)openspec"` and `git status --short`. If code of this change differs, repeat `run-tests` and `code-review` on the new diff, and set every check the difference could affect back to `open`.
-        3. Confirm review.md has no unresolved Critical or High finding.
+        2. Compare the code with the last commit named in review.md: `git diff --stat <commit> -- . ":(exclude)openspec"` and `git status --short`. If code of this change differs, repeat every `change.apply.completed` action. If only the base branch was merged in, repeat `run-tests` and review conflict resolutions and files that both sides changed.
+        3. Run the same comparison with the commit recorded in each `done` check. Set every check that a later difference could affect back to `open`.
+        4. Confirm review.md has no unresolved Critical or High finding.
 
   triggers:
     - on: change.apply.before
