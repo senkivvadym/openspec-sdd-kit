@@ -14,7 +14,7 @@ All helper scripts are **stdlib-only Python 3.9+** (zero `pip` dependencies, sin
 | [`docs/OPENSPEC_PLAYBOOK.md`](docs/OPENSPEC_PLAYBOOK.md) | Complete engineering playbook: Tier S/M/L sizing, repo topologies, greenfield/brownfield/stealth onboarding, day-to-day workflow, Git/CI, drift control, and team consistency. |
 | [`docs/AGENT_SKILLS_GUIDE.md`](docs/AGENT_SKILLS_GUIDE.md) | Best-practice guide to `agentskills.io`: `AGENTS.md` vs. Skill vs. OpenSpec vs. MCP boundaries, progressive disclosure, trigger craft, promotion loop, and security hygiene. |
 | [`presets/sdd-core.yaml`](presets/sdd-core.yaml) | Linkable OpenSpec `v2.4+` preset: `spec-check` (`auto`) + Red-Green apply + `run-tests` (`auto`) + fresh read-only `code-review` (`suggest`). |
-| [`presets/sdd-strict.yaml`](presets/sdd-strict.yaml) | Strict/safety-critical preset: same loop with mandatory (`auto`) `code-review` and explicit resource/timing/failure-mode design rules. |
+| [`presets/sdd-strict.yaml`](presets/sdd-strict.yaml) | Strict/safety-critical preset: same loop with mandatory (`auto`) `code-review`, a `final-check` before archiving, and explicit resource/timing/failure-mode design rules. |
 | [`skills/`](skills/README.md) | Shared, stack-agnostic `agentskills.io` skills (`sdd-change-review` and `spec-drift-check`). |
 | [`templates/`](templates/agents/AGENTS.base.md) | Stack-agnostic `AGENTS.base.md`, `openspec/config.yaml` starters, path-filtered GitHub/GitLab CI, and the skills sync script. |
 | [`scripts/verify_kit.py`](scripts/verify_kit.py) | Cross-platform verification suite testing skills (`agentskills.io`), live `openspec preset add`, standalone config, version parity, and end-to-end `init_project.py`. |

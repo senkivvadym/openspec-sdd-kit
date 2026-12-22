@@ -11,6 +11,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Sema
 - **Docs:** README *Families of Projects* (family repo as a submodule at the same path in every project, pointer line in `AGENTS.md`, copied preset); playbook gotcha "presets do not compose" (a change uses exactly one preset; project `rules:`/`context:` are appended).
 
 ### Changed
+- **`AGENTS.base.md`:** new section on running the workflow step by step from the CLI, a self-contained repository (tickets are labels, no tracker access needed), and where unrelated defects go.
+- **Warnings:** zero warnings beyond the baseline declared in the project's `AGENTS.md`.
+- **Tag syntax:** the verification tag comes first in the scenario name (`#### Scenario: [HIL] <name>`).
+- **Hardware and manual checks move to `verification.md`:** `[HIL]`/`[manual]` checks are no longer tasks. Each ends as `done` or explicitly `skipped`, so `tasks.md` completes with the code.
+- **Review before hardware checks:** `code-review` runs on `change.apply.completed` instead of `change.archive.before` and names the reviewed commit. `sdd-strict` adds `final-check` before archiving (checks closed, code unchanged since the review).
 - **Tool/model neutrality:** removed `--claude-shim` / `--also-claude` and every tool-specific path from `init_project.py` and `sync_skills.py`; the portable contract is `AGENTS.md` + `.agents/skills/`. Use `sync_skills.py --target <dir>` for a tool-specific skills folder on a developer machine. `verify_kit.py` fails if onboarding creates unexpected top-level files.
 - **Renamed skill** `code-review` -> `sdd-change-review` (avoids clashing with agent tools' built-in commands). The lifecycle action id stays `code-review`.
 - **Verification ladder:** `AGENTS.base.md` and presets no longer assume host tests exist. Projects declare the levels they have (build, automated tests, `[HIL]`, `[manual]`); untagged scenarios mean automated tests, all others carry a tag. `run-tests` lists pending `[HIL]`/`[manual]` checks.
