@@ -6,7 +6,13 @@
 - **Tier M** (new feature, behavioral contract change, protocol/API/IPC modification, multi-module refactor):
   Use OpenSpec (`explore` -> `propose` -> `spec-check` -> Red-Green `apply` -> fresh read-only review (`sdd-change-review` skill) -> `[HIL]`/`[manual]` checks, if any, done or explicitly skipped (`verification.md`) -> `archive`). For multi-file non-behavioral refactors/CI work, set `skip_specs: true` in `.openspec.yaml`.
 - **Tier L** (multi-session or architectural work):
-  Use OpenSpec and record fresh-session handoff notes directly in `openspec/changes/<name>/tasks.md` (or an ephemeral, git-excluded `PROGRESS.md`).
+  Use OpenSpec and record fresh-session handoff notes directly in `openspec/changes/<name>/tasks.md` (or an ephemeral `PROGRESS.md`, listed in `.gitignore`).
+
+## Running the OpenSpec Workflow
+- **Tier M/L, step by step:** `openspec new change <name>`, then for each artifact (`proposal`, `specs`, `design`, `tasks`) run `openspec instructions <artifact> --change <name>`, write it, and pause for review. Continue with `openspec instructions apply` and `openspec instructions archive` (`--change <name> --json`) and run the actions in their `lifecycle` block. This works in every tool; the `openspec-propose` skill writes all artifacts at once and skips these reviews.
+- Push a change only once its specs exist: strict validation rejects a proposal without specs.
+- **Self-contained:** the repository holds everything the workflow needs. A ticket ID or link is only a label: copy the relevant facts into the change, so it can be understood without opening an external tool. No step may require access to an issue tracker, chat, or hosting platform.
+- **Unrelated defects found on the way:** do not fix them in the current change. List them under `## Found Along the Way` in `design.md` and tell the user, who decides whether to record them in the project's issue tracker.
 
 ## Boundaries
 - **Always:** Obey Domain Guardrails, run the Verification Harness before finishing, and keep changes scoped to the task.
@@ -19,7 +25,7 @@
 
 ## Verification Harness
 Declare only the verification levels this project actually has and delete the rest. A spec scenario without a tag is verified by an automated test; tag every other scenario with the level that proves it (`[compile-check]` = proved by a successful build, e.g. static assertions).
-- **Build** (warnings as errors): `<exact build command>`
+- **Build** (zero new warnings; list accepted existing ones here as the baseline): `<exact build command>`
 - **Automated tests:** `<exact test command, or "none yet">`
 - **`[HIL]` hardware / on-target checks:** `<procedure or rig reference, if any>`
 - **`[manual]` manual / system-level checks:** `<procedure reference, if any>`

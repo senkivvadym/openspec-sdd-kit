@@ -37,7 +37,7 @@ lifecycle:
       title: Build, Lint & Run Tests
       instructions: |
         Run every automated verification level declared in AGENTS.md (build, static analysis/lint, automated tests).
-        Zero warnings and a 100% pass rate are mandatory before marking apply complete.
+        Zero warnings beyond the baseline declared in AGENTS.md (if any) and a 100% pass rate are mandatory before marking apply complete.
         List the [HIL] and [manual] checks in verification.md that are still open for the user.
 
     code-review:

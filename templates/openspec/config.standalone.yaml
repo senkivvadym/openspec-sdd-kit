@@ -39,7 +39,7 @@ lifecycle:
       title: Build & Run Tests
       instructions: |
         Run every automated verification level declared in AGENTS.md (build, plus automated tests if declared).
-        The build must succeed with zero warnings (under warnings-as-errors) and all automated tests must pass.
+        The build must succeed with zero warnings beyond the baseline declared in AGENTS.md (if any), and all automated tests must pass.
         List the [HIL] and [manual] checks in verification.md that are still open for the user.
 
     code-review:

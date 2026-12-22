@@ -28,7 +28,7 @@ Right-size ceremony to the blast radius of the change:
 |---|---|---|---|
 | **Tier S** | Typo, comment, build-flag tweak, obvious single-file bugfix with **no behavioral contract change** | **No (bypass)** | Edit directly under `AGENTS.md` guardrails → run build & test harness. |
 | **Tier M** | New feature, behavioral contract change, protocol/API/IPC modification, multi-module refactor | **Yes** | `explore` (+ drift check) → `propose` → `validate --strict` → **Spec Check** → Red-Green `apply` → **Fresh Read-Only Code Review** → `archive`. *(For non-behavioral multi-file refactors/infra, set `skip_specs: true` in `.openspec.yaml`.)* |
-| **Tier L** | Multi-session feature, major architecture change, cross-subsystem/multi-target overhaul | **Yes** | Same as Tier M; keep fresh-session handoff notes inside `openspec/changes/<name>/tasks.md` (or a git-excluded `PROGRESS.md`), and use `sync` mid-flight if long-lived. |
+| **Tier L** | Multi-session feature, major architecture change, cross-subsystem/multi-target overhaul | **Yes** | Same as Tier M; keep fresh-session handoff notes inside `openspec/changes/<name>/tasks.md` (or a git-ignored `PROGRESS.md`), and use `sync` mid-flight if long-lived. |
 
 ### 2.2 Repository Topology (Pick per Project — Don't Lock Into One)
 
@@ -205,7 +205,7 @@ flowchart LR
 4. **Red-Green Apply (`openspec instructions apply --change <name> --json`):**
    - Work through `tasks.md` one Red-Green pair at a time: add failing tests directly from delta spec scenarios → confirm **Red** → implement minimal code → confirm **Green** → check off `[x]`.
    - **Mid-flight pivot:** Update delta specs/design/tasks first (`update` workflow), re-validate `--strict`, then resume `apply`.
-   - **Tier L multi-session handoff:** Record completed tasks, branch/test state, and exact next task in `openspec/changes/<name>/tasks.md` (or a git-excluded `PROGRESS.md`) before closing the session; resume fresh from `openspec instructions apply --change <name> --json`.
+   - **Tier L multi-session handoff:** Record completed tasks, branch/test state, and exact next task in `openspec/changes/<name>/tasks.md` (or a git-ignored `PROGRESS.md`) before closing the session; resume fresh from `openspec instructions apply --change <name> --json`.
 5. **Build & Test Gate (`change.apply.completed` → `run-tests`):**
    - Run the Build (warnings-as-errors) and Test commands declared in `AGENTS.md`.
 6. **Fresh Read-Only Code Review (`change.apply.completed` → `code-review`):**
@@ -238,7 +238,7 @@ flowchart LR
 | `openspec/config.yaml`, `openspec/specs/`, `openspec/changes/` | **Yes** (Patterns A & B) | For Pattern C, code repos commit *only* `openspec/config.yaml`; specs/changes live in the store repo. |
 | `.agents/skills/<custom-skill>/` | **Yes** (repo-specific or repo-pinned org skills) | Follows `agentskills.io`. Never commit unpinned third-party skills. |
 | OpenSpec built-in `openspec-*` skills | **No** (keep `--scope global`) | Exception: commit `--scope project` if hosted cloud coding agents require them. |
-| `PROGRESS.md` | **No** (or delete before merge) | Ephemeral session handoff; add to `.git/info/exclude` if kept local. |
+| `PROGRESS.md` | **No** (or delete before merge) | Ephemeral session handoff; list it in the project's `.gitignore`. |
 | `openspec workset` files | **No** | Purely local machine paths. |
 
 ### 6.2 Path-Filtered CI Gates (Never Block Non-SDD Teammates)
@@ -279,6 +279,7 @@ See [`docs/AGENT_SKILLS_GUIDE.md`](AGENT_SKILLS_GUIDE.md) for the complete `agen
 - **Presets do not compose:** A change uses exactly **one** preset (the first linked one, or `openspec new change --preset <name>`); linking two presets does not merge their rules. Project-level `rules:` / `context:` in `openspec/config.yaml` *are* appended on top of the chosen preset. Family layers therefore ship a self-contained copy (see the README section *Families of Projects*).
 - **YAML colons in `config.yaml` / `presets/*.yaml` lists:** Any unquoted list item containing `: ` (colon + space) is parsed by YAML as a mapping and **silently ignored** by OpenSpec. Always double-quote rule/guidance strings.
 - **Strict scenario formatting:** Scenarios **must** use `#### Scenario: <name>` (exactly 4 `#`s) with both `WHEN`/`GIVEN` and `THEN`. Requirement descriptions over 500 characters fail `validate --strict` (move details into scenarios).
+- **Proposal-only pushes fail CI:** strict validation needs at least one delta spec (or `skip_specs: true`). Push once the specs exist.
 - **`## Purpose` rule:** Include `## Purpose` (50+ chars) **only** for brand-new capabilities; omit it on deltas for existing capabilities.
 - **Complete `MODIFIED` blocks:** Copy the **entire** existing requirement block (header + description + all scenarios) under `## MODIFIED Requirements` before editing — partial blocks lose scenarios on archive.
 - **CLI `archive` vs. Archive Skill:** The deterministic CLI spec merger is in maintenance mode; with AI agents, prefer the **archive skill** (`openspec-archive-change`) for complex merges, and always inspect the merged `openspec/specs/` diff.
