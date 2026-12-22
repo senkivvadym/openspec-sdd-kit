@@ -4,7 +4,7 @@
 - **Tier S** (typo, comment, build-flag tweak, obvious single-file bugfix with no behavioral contract change):
   Skip OpenSpec. Edit directly, obey guardrails below, and run the Verification Harness.
 - **Tier M** (new feature, behavioral contract change, protocol/API/IPC modification, multi-module refactor):
-  Use OpenSpec (`explore` -> `propose` -> `spec-check` -> Red-Green `apply` -> fresh read-only review (`sdd-change-review` skill) -> `archive`). For multi-file non-behavioral refactors/CI work, set `skip_specs: true` in `.openspec.yaml`.
+  Use OpenSpec (`explore` -> `propose` -> `spec-check` -> Red-Green `apply` -> fresh read-only review (`sdd-change-review` skill) -> `[HIL]`/`[manual]` checks, if any, done or explicitly skipped (`verification.md`) -> `archive`). For multi-file non-behavioral refactors/CI work, set `skip_specs: true` in `.openspec.yaml`.
 - **Tier L** (multi-session or architectural work):
   Use OpenSpec and record fresh-session handoff notes directly in `openspec/changes/<name>/tasks.md` (or an ephemeral, git-excluded `PROGRESS.md`).
 

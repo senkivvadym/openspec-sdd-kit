@@ -89,6 +89,7 @@ flowchart TD
         │   ├── proposal.md          # Intent, scope, explicit Out of Scope
         │   ├── design.md            # Architecture, resource/timing/threading impact, Resolved Decisions
         │   ├── tasks.md             # Ordered Red-Green implementation checklist
+        │   ├── verification.md      # [HIL]/[manual] checks, if any: done, failed or skipped
         │   └── specs/
         │       └── <capability>/
         │           └── spec.md      # Delta spec (ADDED / MODIFIED / REMOVED)
@@ -183,7 +184,9 @@ flowchart LR
     E -- "Fail" --> D
     E -- "Pass" --> F["6. Fresh Read-Only Review"]
     F -- "Critical/High" --> D
-    F -- "Clean" --> G["7. Archive (merge deltas -> living specs)"]
+    F -- "Clean" --> G["7. HIL / manual checks: done or skipped"]
+    G -- "Failed" --> D
+    G -- "Closed" --> H["8. Archive (merge deltas -> living specs)"]
 ```
 
 1. **Explore & Just-in-Time Drift Check (Read-Only):**
@@ -194,7 +197,7 @@ flowchart LR
      git log --since="<that-date>" --stat -- <relevant-src-paths>
      ```
 2. **Propose (`openspec new change <kebab-name>`):**
-   - Complete the `spec-driven` DAG: `proposal.md` → delta `specs/<cap>/spec.md` (`ADDED` / `MODIFIED` / `REMOVED`) → `design.md` → `tasks.md` (Red-Green pairs).
+   - Complete the `spec-driven` DAG: `proposal.md` → delta `specs/<cap>/spec.md` (`ADDED` / `MODIFIED` / `REMOVED`) → `design.md` → `tasks.md` (Red-Green pairs), plus `verification.md` for `[HIL]`/`[manual]` checks.
    - Check progress anytime with `openspec status --change <name>`.
 3. **Spec Check & Clarify Gate (`change.apply.before` → `spec-check`):**
    - Run `openspec validate <name> --strict --json`.
@@ -205,10 +208,15 @@ flowchart LR
    - **Tier L multi-session handoff:** Record completed tasks, branch/test state, and exact next task in `openspec/changes/<name>/tasks.md` (or a git-excluded `PROGRESS.md`) before closing the session; resume fresh from `openspec instructions apply --change <name> --json`.
 5. **Build & Test Gate (`change.apply.completed` → `run-tests`):**
    - Run the Build (warnings-as-errors) and Test commands declared in `AGENTS.md`.
-6. **Fresh Read-Only Code Review (`change.archive.before` → `code-review`):**
+6. **Fresh Read-Only Code Review (`change.apply.completed` → `code-review`):**
    - Spawn a **fresh read-only reviewer** (separate subagent or clean session with no edit tools) using the `sdd-change-review` skill to audit `git diff` against delta specs and `AGENTS.md`. *(Supersedes OpenSpec's built-in `openspec-verify-change` when enabled so you don't double-run overlapping reviews.)*
-   - Fix all Critical/High findings (and worthwhile Medium boundary/safety catches), then re-run tests.
-7. **Archive / Sync:**
+   - Fix all Critical/High findings (and worthwhile Medium boundary/safety catches), then re-run tests and review the new diff.
+7. **Hardware & Manual Checks (`verification.md`):**
+   - They are not in `tasks.md` because OpenSpec has no hook between "code done" and "all tasks done": build, tests and review must run before anyone spends time on a bench, and a skipped check must not look like a passed one.
+   - Each check ends as `done` or, by explicit decision of the user, `skipped` (reason, who, what stays unverified). A failed check adds a fix task to `tasks.md`; steps 4 to 6 then repeat for the new diff.
+   - Validation by a separate team is outside this workflow and does not hold up the archive.
+   - `sdd-strict` checks this file and the reviewed commit before archiving (`change.archive.before` → `final-check`). OpenSpec itself does not validate `verification.md`.
+8. **Archive / Sync:**
    - **Long-lived Tier L change not ready to close?** Use the `sync` workflow (`openspec-sync-specs`) to fold completed deltas into `openspec/specs/` while keeping the change active.
    - **Completed change?** Archive via the **archive skill** (`openspec-archive-change`, preferred for complex prose merges) or `openspec archive <name> --yes`.
    - Verify post-archive health:
