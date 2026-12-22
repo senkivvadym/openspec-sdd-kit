@@ -186,7 +186,9 @@ flowchart LR
     F -- "Critical/High" --> D
     F -- "Clean" --> G["7. HIL / manual checks: done or skipped"]
     G -- "Failed" --> D
-    G -- "Closed" --> H["8. Archive (merge deltas -> living specs)"]
+    G -- "Closed" --> P["8. Pull request"]
+    P -- "Changes requested" --> D
+    P -- "Approved" --> H["9. Archive as last commit, then merge"]
 ```
 
 1. **Explore & Just-in-Time Drift Check (Read-Only):**
@@ -210,13 +212,16 @@ flowchart LR
    - Run the Build (warnings-as-errors) and Test commands declared in `AGENTS.md`.
 6. **Fresh Read-Only Code Review (`change.apply.completed` → `code-review`):**
    - Spawn a **fresh read-only reviewer** (separate subagent or clean session with no edit tools) using the `sdd-change-review` skill to audit `git diff` against delta specs and `AGENTS.md`. *(Supersedes OpenSpec's built-in `openspec-verify-change` when enabled so you don't double-run overlapping reviews.)*
-   - Fix all Critical/High findings (and worthwhile Medium boundary/safety catches), then re-run tests and review the new diff.
+   - Fix all Critical/High findings (and worthwhile Medium boundary/safety catches), adding each fix as a task to `tasks.md`, then repeat every `change.apply.completed` action on the new diff.
 7. **Hardware & Manual Checks (`verification.md`):**
    - They are not in `tasks.md` because OpenSpec has no hook between "code done" and "all tasks done": build, tests and review must run before anyone spends time on a bench, and a skipped check must not look like a passed one.
    - Each check ends as `done` or, by explicit decision of the user, `skipped` (reason, who, what stays unverified). A failed check adds a fix task to `tasks.md`; steps 4 to 6 then repeat for the new diff.
    - Validation by a separate team is outside this workflow and does not hold up the archive.
    - `sdd-strict` checks this file and the reviewed commit before archiving (`change.archive.before` → `final-check`). OpenSpec itself does not validate `verification.md`.
-8. **Archive / Sync:**
+8. **Pull Request:**
+   - Open it before archiving: the reviewer can still ask for changes or refuse a skipped check, and an archived change is not edited any more.
+   - Never rebase or squash the branch: `review.md` and `verification.md` refer to commits by hash. Update it by merging the base branch into it.
+9. **Archive / Sync (last commit, after approval), then merge with a merge commit:**
    - **Long-lived Tier L change not ready to close?** Use the `sync` workflow (`openspec-sync-specs`) to fold completed deltas into `openspec/specs/` while keeping the change active.
    - **Completed change?** Archive via the **archive skill** (`openspec-archive-change`, preferred for complex prose merges) or `openspec archive <name> --yes`.
    - Verify post-archive health:

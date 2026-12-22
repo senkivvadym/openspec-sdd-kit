@@ -48,7 +48,7 @@ lifecycle:
         Run a fresh read-only reviewer (separate subagent or clean session with no edit tools) following the `sdd-change-review` skill to check `git diff` against:
         1. Every requirement and scenario in `openspec/changes/<change>/specs/`.
         2. Every guardrail in `AGENTS.md`.
-        Report severity-ranked findings with file:line references. Fix all Critical and High findings before archiving.
+        Report severity-ranked findings with file:line references. Fix all Critical and High findings before archiving: add each fix as a task to tasks.md, then repeat every `change.apply.completed` action.
 
   triggers:
     - on: change.apply.before
