@@ -3,6 +3,30 @@
 All notable changes to `openspec-sdd-kit` are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning (`vMAJOR.MINOR.PATCH`).
 
+## [1.1.0] - 2026-12-24
+
+**Pinned OpenSpec CLI:** `v2.4.1` (standalone native binary, zero Node.js)
+
+### Added
+- **Non-Software Knowledge-Work Support:**
+  - `presets/sdd-non-sw.yaml` with `spec-check`, `rubric-check`, and `non-sw-review` lifecycle hooks enforcing 100% source grounding (`sources/`) and `[DATA GAP]` honesty.
+  - `templates/agents/overlays/non-sw.md` (standalone Knowledge-Work constitution) and `templates/agents/overlays/generic-sw.md`.
+  - `docs/NON_SWE_GUIDE.md` and automatic `sources/`, `deliverables/`, `evals/` scaffolding in `scripts/init_project.py`.
+- **New Shared Skills (`agentskills.io`):**
+  - `skills/session-handoff/` (concise `<80`-line `PROGRESS.md` handoffs for Tier L, laptop switching, and autonomous runs).
+  - `skills/bootstrap-agents/` (auto-inspects real repo configs to tailor `AGENTS.md` without hallucinating commands).
+  - `skills/non-sw-review/` (fresh read-only deliverable, citation, confidentiality, and rubric audit).
+- **Reusable Reference Templates (`templates/specs/`):**
+  - `legacy-baseline-spec.template.md`, `hardware-interface-spec.template.md`, `eval-rubric.template.md`, `handoff-progress.template.md`, and `adr.template.md` (installable via `--with-templates`).
+- **Stealth Corporate Mode:** `--local` flag in `scripts/init_project.py` writing kit paths to `.git/info/exclude` for zero Git diff.
+- **Methodology Guide:** `docs/EXECUTION_PATTERNS.md` covering the 5-discipline AI stack, Strangler-Fig brownfield archaeology, execution escalation ladder, human choke points, and model routing.
+
+### Changed
+- **Upgraded Presets (`sdd-core`, `sdd-strict`, `config.standalone.yaml`):** Added Clarify interrogation gate (4-8 questions with recommended defaults), Mid-Flight Revision rule, and post-archive Compound Engineering step.
+- **Upgraded Skills:** Enriched `code-review` (3-dimension Completeness/Correctness/Coherence + anti-reward-hacking + Non-Goals) and `spec-drift-check` (4-bucket drift taxonomy + severity ordering); all skills now honor `## Workflow Overrides` in `AGENTS.md`.
+- **Upgraded `AGENTS.base.md`:** Added `## Workflow Overrides` section and archive truth-hierarchy guardrail.
+- **Expanded `scripts/verify_kit.py`:** Covers all 5 skills, `sdd-non-sw` preset, non-SW onboarding, `--with-templates`, and `--local` stealth mode.
+
 ## [1.0.0] - 2026-12-19
 
 **Pinned OpenSpec CLI:** `v2.4.1` (standalone native binary, zero Node.js)

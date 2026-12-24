@@ -2,10 +2,10 @@ schema: spec-driven
 
 rules:
   proposal:
-    - "Keep concise (<300 words). Explicitly list Out of Scope items and rollback or migration impact."
+    - "Keep concise (<300 words). Explicitly list Out of Scope (Non-Goals) items and rollback or migration impact."
   specs:
     - "Every requirement must include concrete WHEN/THEN scenarios covering both happy paths and failure or boundary conditions."
-    - "Never silently guess external contracts, wire formats, error recovery, timing, or ownership semantics; list unresolved ambiguities under '## Open Questions'."
+    - "Never silently guess external contracts, wire formats, error recovery, timing, or ownership semantics; list unresolved ambiguities under '## Open Questions' with recommended defaults."
   design:
     - "Document memory/resource budgets, worst-case complexity, concurrency/ISR/thread-safety invariants, and failure-mode recovery."
   tasks:
@@ -17,31 +17,33 @@ operations:
     guidance:
       - "Execute one Red-Green pair at a time: verify the new test FAILS (Red) before writing production code to make it PASS (Green)."
       - "Never weaken existing test assertions or bypass compiler/linter warnings."
+      - "Mid-flight revision: if hardware bring-up or implementation invalidates an assumption, pause and amend delta specs, design, and tasks before continuing."
   archive:
     guidance:
-      - "Confirm zero unresolved Critical/High review findings, verify the merged living spec diff, and run strict + archived validation."
+      - "Confirm zero unresolved Critical/High review findings, verify the merged living spec diff, remove any temporary PROGRESS.md, and run strict + archived validation."
+      - "Compound step (2-5 min): promote any recurring safety/boundary lesson into a regression test, static check, AGENTS.md rule, or skill."
 
 lifecycle:
   actions:
     spec-check:
-      title: Validate Spec & Resolve Open Questions
+      title: Validate Spec & Clarify Open Questions
       instructions: |
         1. Run `openspec validate <change> --strict --json` and fix any errors or warnings.
-        2. Check proposal.md, design.md, and delta specs for unresolved "## Open Questions" or ambiguous contracts.
-        3. If anything is unresolved, STOP and ask the user clarifying questions before editing source files.
+        2. Run a focused Clarify pass over proposal.md, design.md, and delta specs: check for missing Non-Goals, unquantified budgets, or unresolved "## Open Questions".
+        3. If ambiguities remain, STOP and present 4-8 concise clarifying questions (each with a recommended default) to the user before editing source files.
 
     run-tests:
       title: Build, Lint & Run Tests
       instructions: |
-        Run the full Build, static-analysis/lint, and Test commands declared in AGENTS.md.
+        Run the full Build, static-analysis/lint, and Test commands declared in AGENTS.md (honoring any `## Workflow Overrides`).
         Zero warnings and 100% test pass rate are mandatory before marking apply complete.
 
     code-review:
       title: Mandatory Fresh Read-Only Code Review
       instructions: |
         Run a fresh read-only reviewer (separate subagent or clean session with no edit tools) following the `code-review` skill to check `git diff` against:
-        1. Every requirement, scenario, and boundary condition in `openspec/changes/<change>/specs/`.
-        2. Every guardrail in `AGENTS.md` (resource bounds, concurrency/ISR/thread safety, error handling, portability).
+        1. Every requirement, scenario, and boundary condition in `openspec/changes/<change>/specs/` and Non-Goals in `proposal.md`.
+        2. Every guardrail and `## Workflow Overrides` entry in `AGENTS.md` (resource bounds, concurrency/ISR/thread safety, error handling, portability).
         Report severity-ranked findings with file:line references. All Critical and High findings MUST be resolved before archiving.
 
   triggers:

@@ -104,10 +104,13 @@ flowchart TD
 ```
 
 Ready-to-use starters live under [`templates/`](../templates/):
-- `templates/agents/AGENTS.base.md` + `templates/agents/overlays/{embedded-cpp,qt-cpp,rust}.md`
+- `templates/agents/AGENTS.base.md` (with `## Workflow Overrides`) + `templates/agents/overlays/{embedded-cpp,qt-cpp,rust,generic-sw,non-sw}.md`
+- `templates/specs/` (`legacy-baseline-spec`, `hardware-interface-spec`, `eval-rubric`, `handoff-progress`, `adr`)
 - `templates/openspec/config.preset.yaml` and `config.standalone.yaml`
 - `templates/ci/github-actions-openspec.yml` and `gitlab-ci-openspec.yml`
 - `templates/scripts/install_openspec.py` and `sync_skills.py` (stdlib-only Python 3.9+)
+
+See also [`docs/NON_SWE_GUIDE.md`](NON_SWE_GUIDE.md) for knowledge-work deliverables (`sdd-non-sw`) and [`docs/EXECUTION_PATTERNS.md`](EXECUTION_PATTERNS.md) for brownfield archaeology, execution patterns, and multi-session handoffs.
 
 ---
 
@@ -157,13 +160,16 @@ After running `init_project.py`, fill in your repo's exact Build/Test commands i
    - **Baseline-first (high-risk/safety-critical modules — e.g., bootloader, wire protocol, state machine):** First create a small spec-only change describing *current verified behavior* against existing code & tests → archive it → then propose your behavioral modification as a clean delta on top.
 
 ### 4.4 Starting in Stealth Mode (Zero Repo Footprint)
-1. Keep OpenSpec runner skills **global** (`--scope global`).
-2. Create an external local Git-backed store outside the target repo:
+1. **Quick local stealth inside an existing repo (`.git/info/exclude`):**
    ```bash
-   openspec store setup trial-proj --path ~/openspec-local/trial-proj
+   python3 scripts/init_project.py --target /path/to/client-repo --preset standalone --stack generic-sw --local
    ```
-3. Run CLI commands with `--store trial-proj` (and optionally open code repo + store together via `openspec workset create/open`).
-4. **Promote later when ready:** Copy the store's `openspec/` folder into the code repo and commit it.
+   Appends `openspec/`, `AGENTS.md`, `.agents/skills/`, and `PROGRESS.md` to `.git/info/exclude` so `git status` stays completely clean.
+2. **External local Git-backed store (keeps files completely outside the repo):**
+   - Keep OpenSpec runner skills **global** (`--scope global`).
+   - Create an external store: `openspec store setup trial-proj --path ~/openspec-local/trial-proj`
+   - Run CLI commands with `--store trial-proj` (and optionally open code repo + store together via `openspec workset create/open`).
+   - **Promote later when ready:** Copy the store's `openspec/` folder into the code repo and commit it.
 
 ---
 
