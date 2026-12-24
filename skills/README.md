@@ -5,7 +5,7 @@ All skills in this directory follow the **[Agent Skills open standard (`agentski
 | Skill | Purpose | Notes |
 |---|---|---|
 | [`sdd-change-review/`](sdd-change-review/SKILL.md) | Fresh, read-only 3-dimension code review (`git diff` vs. delta specs, Non-Goals, `verification.md`, and `AGENTS.md`) once code tasks are complete (supersedes `openspec-verify-change`). | Loads a project checklist named in `AGENTS.md`, if any. |
-| [`non-sw-review/`](non-sw-review/SKILL.md) | Fresh, read-only deliverable audit checking 100% source grounding against `sources/`, `[DATA GAP]` honesty, confidentiality, Non-Goals, and `evals/` rubrics. | Triggered on `change.archive.before` by `sdd-non-sw`. |
+| [`non-sw-review/`](non-sw-review/SKILL.md) | Fresh, read-only deliverable audit checking 100% source grounding against `sources/`, `[DATA GAP]` honesty, confidentiality, Non-Goals, and `evals/` rubrics. | Triggered on `change.apply.completed` by `sdd-non-sw` (saved as `review.md`). |
 | [`spec-drift-check/`](spec-drift-check/SKILL.md) | Read-only 4-bucket drift audit comparing living `openspec/specs/` and active changes against current code/deliverables and git history. | Use during `explore` or pre-release. |
 | [`session-handoff/`](session-handoff/SKILL.md) | Persists concise `<80`-line `openspec/changes/<change>/PROGRESS.md` with ground-truth git state, tactical gotchas, and next-session startup instructions. | Use for Tier L multi-session work or machine handoffs. |
 | [`bootstrap-agents/`](bootstrap-agents/SKILL.md) | Inspects real repo configs to auto-tailor `AGENTS.md` with verified verification commands and brownfield Do-Not-Touch landmines. | Use right after `scripts/init_project.py`. |

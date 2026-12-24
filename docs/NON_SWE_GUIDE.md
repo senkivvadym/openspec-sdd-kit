@@ -54,7 +54,9 @@ python3 scripts/init_project.py \
    - `tasks.md`: Extract facts → draft into `deliverables/` → run `rubric-check`.
 3. **Clarify Gate (`spec-check`):** Resolve every `## Open Questions` entry before drafting prose.
 4. **Apply:** Draft into `deliverables/` strictly from `sources/`.
-5. **Rubric & Fresh Read-Only Audit (`rubric-check` → `non-sw-review`):**
-   - Run the `non-sw-review` skill in a fresh read-only context against `openspec/changes/<slug>/`, `sources/`, `evals/`, and `AGENTS.md`.
-   - Fix all Critical/High grounding, Non-Goal, or confidentiality findings.
-6. **Archive & Compound:** Archive the change, fold any evergreen style/policy rules into `openspec/specs/`, and add recurring editorial lessons to `AGENTS.md` or `evals/`.
+5. **Rubric & Fresh Read-Only Audit (`change.apply.completed` → `rubric-check` → `non-sw-review`):**
+   - Commit the draft, then run `non-sw-review` in a fresh read-only context against `openspec/changes/<slug>/`, `sources/`, `evals/`, and `AGENTS.md`, saving the report verbatim as `openspec/changes/<slug>/review.md`.
+   - Fix all Critical/High grounding, Non-Goal, or confidentiality findings (adding each fix to `tasks.md` and repeating `rubric-check` + `non-sw-review`).
+6. **Stakeholder / PR Approval → `final-check` → Archive & Compound:**
+   - Get approval before archiving (never rebase or squash commits referenced by `review.md`).
+   - Run `final-check` (`change.archive.before`), archive as the final commit, fold evergreen style/policy rules into `openspec/specs/`, and add recurring editorial lessons to `AGENTS.md` or `evals/`.

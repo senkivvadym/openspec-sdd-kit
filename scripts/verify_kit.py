@@ -33,7 +33,7 @@ YAML_WARN_RE = re.compile(r"ignoring this artifact's rules|ignoring this operati
 EXPECTED_ACTIONS_BY_PRESET: dict[str, tuple[str, ...]] = {
     "sdd-core": ("spec-check", "run-tests", "code-review"),
     "sdd-strict": ("spec-check", "run-tests", "code-review", "final-check"),
-    "sdd-non-sw": ("spec-check", "rubric-check", "non-sw-review"),
+    "sdd-non-sw": ("spec-check", "rubric-check", "non-sw-review", "final-check"),
 }
 
 PINNED_FILES = (

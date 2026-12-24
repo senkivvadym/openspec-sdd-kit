@@ -20,7 +20,7 @@ operations:
       - "Mid-flight revision: if reviewing sources/ reveals conflicting facts or scope changes, update the delta spec and outline before continuing."
   archive:
     guidance:
-      - "Confirm zero unresolved Critical/High review findings, fold evergreen standards or policies into openspec/specs/, remove temporary PROGRESS.md, and run strict validation."
+      - "Confirm review.md records zero unresolved Critical/High findings, fold evergreen standards or policies into openspec/specs/, remove temporary PROGRESS.md, and run strict + archived validation."
       - "Compound step (2-5 min): add recurring editorial, compliance, or rubric lessons to AGENTS.md or evals/."
 
 lifecycle:
@@ -35,19 +35,27 @@ lifecycle:
     rubric-check:
       title: Deliverable Hygiene & Rubric Self-Check
       instructions: |
-        Verify the drafted deliverable(s) in `deliverables/` against `AGENTS.md` and `evals/`:
+        Verify the drafted deliverable(s) in `deliverables/` against `AGENTS.md` (honoring any `## Workflow Overrides`) and `evals/`:
         1. All required sections and tables are present and within word/length bounds.
         2. Every numeric figure and factual claim cites a real file in `sources/`, and missing data is tagged `[DATA GAP: ...]`.
-        3. Zero exposed PII, raw account numbers, secrets, or placeholder text remain.
+        3. Zero exposed PII, raw account numbers, secrets, or placeholder text remain, and `sources/` is untouched.
 
     non-sw-review:
-      title: Fresh Read-Only Deliverable & Source Audit
+      title: Mandatory Fresh Read-Only Deliverable & Source Audit
       instructions: |
         Run a fresh read-only reviewer (separate subagent or clean session with no edit tools) following the `non-sw-review` skill to audit `deliverables/` against:
         1. Every requirement, scenario, and Non-Goal in `openspec/changes/<change>/`.
         2. Every source citation in `sources/` and rubric criterion in `evals/`.
         3. Every guardrail and `## Workflow Overrides` entry in `AGENTS.md`.
-        Fix all Critical and High findings before archiving.
+        All Critical and High findings MUST be resolved before archiving.
+        Save the final report verbatim as `openspec/changes/<change>/review.md` (review evidence, archived with the change), including the reviewed commit. For each fix, add a task to tasks.md; when done, repeat every `change.apply.completed` action and append the repeat review.
+
+    final-check:
+      title: Confirm Deliverable Review Still Applies
+      instructions: |
+        1. Compare `deliverables/` and `sources/` with the last commit named in `openspec/changes/<change>/review.md` (`git diff --stat <commit> -- . ":(exclude)openspec"` and `git status --short`).
+        2. If deliverables changed after the last review, repeat every `change.apply.completed` action before archiving.
+        3. Confirm `review.md` records zero unresolved Critical or High findings.
 
   triggers:
     - on: change.apply.before
@@ -56,6 +64,9 @@ lifecycle:
     - on: change.apply.completed
       action: rubric-check
       mode: auto
-    - on: change.archive.before
+    - on: change.apply.completed
       action: non-sw-review
+      mode: auto
+    - on: change.archive.before
+      action: final-check
       mode: auto
