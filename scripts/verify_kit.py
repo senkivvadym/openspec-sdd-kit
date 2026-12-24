@@ -10,8 +10,9 @@ Checks:
 3. Pinned OpenSpec CLI version parity across docs, scripts, and CI templates.
 4. Python syntax checking via ast.parse (zero __pycache__ pollution) and LF-only hygiene.
 5. Dry-run and safety-guard smoke tests for sync_skills.py.
-6. Guard, E2E, in-repo (family) preset path, no---force idempotency, and --force
-   preset-switch tests for init_project.py.
+6. Guard, E2E (SWE, Non-SW, --local stealth, --with-templates), in-repo/submodule
+   family preset path, no---force idempotency, and --force preset-switch tests
+   for init_project.py.
 """
 
 from __future__ import annotations
@@ -28,7 +29,12 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPECTED_VERSION = "v2.4.1"
 YAML_WARN_RE = re.compile(r"ignoring this artifact's rules|ignoring this operation's guidance")
-EXPECTED_LIFECYCLE_ACTIONS = ("spec-check", "run-tests", "code-review")
+
+EXPECTED_ACTIONS_BY_PRESET: dict[str, tuple[str, ...]] = {
+    "sdd-core": ("spec-check", "run-tests", "code-review"),
+    "sdd-strict": ("spec-check", "run-tests", "code-review", "final-check"),
+    "sdd-non-sw": ("spec-check", "rubric-check", "non-sw-review", "final-check"),
+}
 
 PINNED_FILES = (
     "README.md",
@@ -151,7 +157,13 @@ def _normalize_core_yaml(path: Path) -> str:
     return re.sub(r"\n{3,}", "\n\n", "\n".join(out).strip())
 
 
-def _check_openspec_project(tmp_dir: Path, label: str, failures: list[str], *, check_core_actions: bool) -> bool:
+def _check_openspec_project(
+    tmp_dir: Path,
+    label: str,
+    failures: list[str],
+    *,
+    expected_actions: tuple[str, ...] = (),
+) -> bool:
     val = run_cmd(["openspec", "validate", "--all", "--strict", "--json"], cwd=tmp_dir)
     arc = run_cmd(["openspec", "validate", "--all", "--strict", "--archived", "--json"], cwd=tmp_dir)
     lc = run_cmd(["openspec", "lifecycle", "actions"], cwd=tmp_dir)
@@ -170,8 +182,8 @@ def _check_openspec_project(tmp_dir: Path, label: str, failures: list[str], *, c
         failures.append(f"{label}: OpenSpec check failed:\n{val.stdout}{val.stderr}\n{combined}")
         return False
 
-    if check_core_actions:
-        missing_actions = [a for a in EXPECTED_LIFECYCLE_ACTIONS if a not in lc.stdout]
+    if expected_actions:
+        missing_actions = [a for a in expected_actions if a not in lc.stdout]
         if missing_actions:
             failures.append(f"{label}: missing expected lifecycle actions in output: {', '.join(missing_actions)}")
             return False
@@ -207,8 +219,8 @@ def validate_openspec_configs(failures: list[str]) -> None:
             if add.returncode != 0:
                 failures.append(f"preset '{preset_name}': openspec preset add failed:\n{add.stdout}{add.stderr}")
                 continue
-            is_builtin = preset_name in ("sdd-core", "sdd-strict")
-            if _check_openspec_project(tmp_dir, f"preset '{preset_name}'", failures, check_core_actions=is_builtin):
+            expected_actions = EXPECTED_ACTIONS_BY_PRESET.get(preset_name, ())
+            if _check_openspec_project(tmp_dir, f"preset '{preset_name}'", failures, expected_actions=expected_actions):
                 print(f"  OK preset: {preset_name}")
 
     standalone_path = REPO_ROOT / "templates" / "openspec" / "config.standalone.yaml"
@@ -222,7 +234,12 @@ def validate_openspec_configs(failures: list[str]) -> None:
             failures.append(f"config.standalone.yaml: openspec init failed:\n{init.stdout}{init.stderr}")
         else:
             shutil.copyfile(standalone_path, tmp_dir / "openspec" / "config.yaml")
-            if _check_openspec_project(tmp_dir, "config.standalone.yaml", failures, check_core_actions=True):
+            if _check_openspec_project(
+                tmp_dir,
+                "config.standalone.yaml",
+                failures,
+                expected_actions=EXPECTED_ACTIONS_BY_PRESET["sdd-core"],
+            ):
                 print("  OK template: config.standalone.yaml")
 
     core_path = REPO_ROOT / "presets" / "sdd-core.yaml"
@@ -303,7 +320,7 @@ def smoke_test_scripts(failures: list[str]) -> None:
 
 
 def test_init_project(failures: list[str]) -> None:
-    print("\n=== 5. Testing scripts/init_project.py (guard + E2E + in-repo preset + idempotency + --force) ===")
+    print("\n=== 5. Testing scripts/init_project.py (guard + E2E + family/submodule + non-sw + --local + idempotency) ===")
     init_script = str(REPO_ROOT / "scripts" / "init_project.py")
 
     # 5a. Safety guard: local preset source without --allow-local-preset must fail
@@ -326,7 +343,7 @@ def test_init_project(failures: list[str]) -> None:
         else:
             print("  OK guard: init_project.py blocks accidental local --preset-source")
 
-    # 5b. Full E2E + no-BOM + Core Guardrails + skills + tool neutrality
+    # 5b. Full E2E + no-BOM + Core Guardrails + Workflow Overrides + skills + templates + tool neutrality
     with tempfile.TemporaryDirectory(prefix="openspec-init-e2e-") as tmp:
         tmp_proj = Path(tmp)
         e2e = run_cmd(
@@ -344,6 +361,7 @@ def test_init_project(failures: list[str]) -> None:
                 "github",
                 "--skills",
                 "project",
+                "--with-templates",
             ]
         )
         if e2e.returncode != 0:
@@ -354,9 +372,16 @@ def test_init_project(failures: list[str]) -> None:
             "openspec/config.yaml",
             "AGENTS.md",
             ".github/workflows/openspec-validate.yml",
+            "openspec/templates/legacy-baseline-spec.template.md",
+            "openspec/templates/eval-rubric.template.md",
+            "openspec/templates/handoff-progress.template.md",
+            "openspec/templates/adr.template.md",
             ".agents/skills/sdd-change-review/SKILL.md",
             ".agents/skills/sdd-change-review/.kit-version",
             ".agents/skills/spec-drift-check/SKILL.md",
+            ".agents/skills/session-handoff/SKILL.md",
+            ".agents/skills/bootstrap-agents/SKILL.md",
+            ".agents/skills/non-sw-review/SKILL.md",
         )
         missing = [rel for rel in expected_files if not (tmp_proj / rel).is_file()]
         if missing:
@@ -383,15 +408,16 @@ def test_init_project(failures: list[str]) -> None:
         if (
             "Workflow Sizing" not in agents_txt
             or "Core Guardrails" not in agents_txt
+            or "Workflow Overrides" not in agents_txt
             or agents_txt.count("## Verification Harness") != 1
         ):
-            failures.append("init_project.py did not write the base AGENTS.md (Workflow Sizing, Core Guardrails, one harness)")
+            failures.append("init_project.py did not write the base AGENTS.md cleanly")
             return
         if "sdd-strict" not in cfg_txt or not re.search(r"(?m)^context:", cfg_txt):
             failures.append("init_project.py did not link sdd-strict + context pointer in openspec/config.yaml")
             return
 
-        print("  OK E2E: init_project.py (sdd-strict + github CI + skills, tool-neutral)")
+        print("  OK E2E: init_project.py (sdd-strict + github CI + templates + 5 skills, tool-neutral)")
 
         # 5b2. Family preset from a folder inside the target repo (e.g. a submodule): stored repo-relative
         with tempfile.TemporaryDirectory(prefix="openspec-init-inrepo-") as tmp2:
@@ -510,6 +536,76 @@ def test_init_project(failures: list[str]) -> None:
             failures.append(f"init_project.py --force failed to cleanly reset openspec/config.yaml:\n{cfg_switched}")
         else:
             print("  OK --force: preset switch cleanly resets openspec/config.yaml")
+
+    # 5e. Non-SW workspace onboarding (sdd-non-sw -> sources/deliverables/evals + AGENTS.non-sw.md)
+    with tempfile.TemporaryDirectory(prefix="openspec-init-nonsw-") as tmp:
+        tmp_nonsw = Path(tmp)
+        nonsw = run_cmd(
+            [
+                sys.executable,
+                init_script,
+                "--target",
+                str(tmp_nonsw),
+                "--preset",
+                "sdd-non-sw",
+                "--preset-source",
+                str(REPO_ROOT),
+                "--allow-local-preset",
+                "--skills",
+                "none",
+            ]
+        )
+        if nonsw.returncode != 0:
+            failures.append(f"init_project.py sdd-non-sw E2E failed:\n{nonsw.stdout}{nonsw.stderr}")
+        else:
+            agents_txt = (tmp_nonsw / "AGENTS.md").read_text(encoding="utf-8")
+            cfg_txt = (tmp_nonsw / "openspec" / "config.yaml").read_text(encoding="utf-8")
+            if (
+                not (tmp_nonsw / "sources").is_dir()
+                or not (tmp_nonsw / "deliverables").is_dir()
+                or not (tmp_nonsw / "evals" / "eval-rubric.template.md").is_file()
+                or "[DATA GAP:" not in agents_txt
+                or "sdd-non-sw" not in cfg_txt
+            ):
+                failures.append("init_project.py sdd-non-sw did not scaffold workspace cleanly")
+            else:
+                print("  OK E2E (Non-SW): sdd-non-sw + sources/deliverables/evals + AGENTS.non-sw.md")
+
+    # 5f. --local stealth corporate mode (.git/info/exclude, zero git status noise)
+    if shutil.which("git"):
+        with tempfile.TemporaryDirectory(prefix="openspec-init-stealth-") as tmp:
+            tmp_stealth = Path(tmp)
+            run_cmd(["git", "init", "-q"], cwd=tmp_stealth)
+            stealth = run_cmd(
+                [
+                    sys.executable,
+                    init_script,
+                    "--target",
+                    str(tmp_stealth),
+                    "--preset",
+                    "standalone",
+                    "--ci",
+                    "github",
+                    "--skills",
+                    "project",
+                    "--local",
+                ]
+            )
+            exclude_txt = (tmp_stealth / ".git" / "info" / "exclude").read_text(encoding="utf-8")
+            git_st = run_cmd(["git", "status", "--porcelain"], cwd=tmp_stealth)
+            if (
+                stealth.returncode != 0
+                or "openspec/" not in exclude_txt
+                or "AGENTS.md" not in exclude_txt
+                or (tmp_stealth / ".github" / "workflows" / "openspec-validate.yml").exists()
+                or git_st.stdout.strip() != ""
+            ):
+                failures.append(
+                    f"init_project.py --local stealth mode failed:\n"
+                    f"git status: {git_st.stdout!r}\nexclude:\n{exclude_txt}"
+                )
+            else:
+                print("  OK stealth (--local): .git/info/exclude populated and `git status` stays clean")
 
 
 def main() -> int:

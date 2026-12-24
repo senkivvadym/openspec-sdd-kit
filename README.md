@@ -1,6 +1,6 @@
 # openspec-sdd-kit
 
-A practical, **stack- and language-agnostic** Spec-Driven Development (SDD) kit for **[OpenSpec](https://openspec.dev)** (`v2.4.1`, standalone binary — no Node.js) and the **[Agent Skills open standard (`agentskills.io`)](https://agentskills.io)** across singular projects and families of projects (bare-metal/multi-MCU embedded C/C++, Qt desktop apps, Rust, backend services, or mixed-stack teams).
+A practical, **stack-, tool-, and domain-agnostic** Spec-Driven Development (SDD) kit for **[OpenSpec](https://openspec.dev)** (`v2.4.1`, standalone binary — no Node.js) and the **[Agent Skills open standard (`agentskills.io`)](https://agentskills.io)** across singular projects, families of projects, and both software engineering and non-software knowledge work (briefs, proposals, research reports, policies, SOPs).
 
 All helper scripts are **stdlib-only Python 3.9+** (zero `pip` dependencies, single cross-platform codebase for Windows, macOS, Linux, and CI).
 
@@ -10,14 +10,15 @@ All helper scripts are **stdlib-only Python 3.9+** (zero `pip` dependencies, sin
 
 | Path | Purpose |
 |---|---|
-| [`scripts/init_project.py`](scripts/init_project.py) | **One-command project onboarding:** initializes `openspec/`, links a preset (or standalone config), generates a stack-agnostic `AGENTS.md`, adds CI, syncs skills, and verifies the setup. |
-| [`docs/OPENSPEC_PLAYBOOK.md`](docs/OPENSPEC_PLAYBOOK.md) | Complete engineering playbook: Tier S/M/L sizing, repo topologies, greenfield/brownfield/stealth onboarding, day-to-day workflow, Git/CI, drift control, and team consistency. |
+| [`scripts/init_project.py`](scripts/init_project.py) | **One-command project onboarding:** initializes `openspec/`, links a preset (remote URL, family submodule, or standalone), generates `AGENTS.md` (base or non-SW), supports `--local` stealth mode (`.git/info/exclude`) and `--with-templates`, adds CI (with auto submodule checkout), syncs skills, and verifies the setup. |
+| [`docs/OPENSPEC_PLAYBOOK.md`](docs/OPENSPEC_PLAYBOOK.md) | Complete engineering playbook: Tier S/M/L sizing, repo topologies, greenfield/brownfield/stealth onboarding, day-to-day workflow (`verification.md`, PR before archive), Git/CI, drift control, and team consistency. |
+| [`docs/NON_SWE_GUIDE.md`](docs/NON_SWE_GUIDE.md) | Knowledge-work SDD guide: `sdd-non-sw` preset, read-only `sources/`, `deliverables/`, `evals/`, 100% source grounding, and `[DATA GAP]` rules. |
+| [`docs/EXECUTION_PATTERNS.md`](docs/EXECUTION_PATTERNS.md) | 5-discipline AI stack, brownfield Strangler-Fig archaeology, 6 execution patterns, 3 human gates, model routing, and `PROGRESS.md` handoffs. |
 | [`docs/AGENT_SKILLS_GUIDE.md`](docs/AGENT_SKILLS_GUIDE.md) | Best-practice guide to `agentskills.io`: `AGENTS.md` vs. Skill vs. OpenSpec vs. MCP boundaries, progressive disclosure, trigger craft, promotion loop, and security hygiene. |
-| [`presets/sdd-core.yaml`](presets/sdd-core.yaml) | Linkable OpenSpec `v2.4+` preset: `spec-check` (`auto`) + Red-Green apply + `run-tests` (`auto`) + fresh read-only `code-review` (`suggest`). |
-| [`presets/sdd-strict.yaml`](presets/sdd-strict.yaml) | Strict/safety-critical preset: same loop with mandatory (`auto`) `code-review`, a `final-check` before archiving, and explicit resource/timing/failure-mode design rules. |
-| [`skills/`](skills/README.md) | Shared, stack-agnostic `agentskills.io` skills (`sdd-change-review` and `spec-drift-check`). |
-| [`templates/`](templates/agents/AGENTS.base.md) | Stack-agnostic `AGENTS.base.md`, `openspec/config.yaml` starters, path-filtered GitHub/GitLab CI, and the skills sync script. |
-| [`scripts/verify_kit.py`](scripts/verify_kit.py) | Cross-platform verification suite testing skills (`agentskills.io`), live `openspec preset add`, standalone config, version parity, and end-to-end `init_project.py`. |
+| [`presets/`](presets/) | Linkable OpenSpec `v2.4+` presets: `sdd-core.yaml`, `sdd-strict.yaml` (with `review.md` & `final-check`), and `sdd-non-sw.yaml` (knowledge work & deliverables). |
+| [`skills/`](skills/README.md) | 5 shared, stack-agnostic `agentskills.io` skills (`sdd-change-review`, `non-sw-review`, `spec-drift-check`, `session-handoff`, `bootstrap-agents`). |
+| [`templates/`](templates/) | Stack-agnostic `AGENTS.base.md`, `AGENTS.non-sw.md`, `templates/specs/` (`legacy-baseline-spec`, `eval-rubric`, `handoff-progress`, `adr`), OpenSpec starters, path-filtered GitHub/GitLab CI, and `sync_skills.py`. |
+| [`scripts/verify_kit.py`](scripts/verify_kit.py) | Cross-platform verification suite testing all skills (`agentskills.io`), live `openspec preset add`, standalone parity, version parity, and end-to-end `init_project.py` (SWE, family submodule, Non-SW, stealth `--local`, idempotency, `--force`). |
 
 ---
 
@@ -54,17 +55,29 @@ python3 scripts/init_project.py \
   --ci github \
   --skills project
 
+# Non-software knowledge-work workspace (scaffolds sources/, deliverables/, evals/ + AGENTS.non-sw.md):
+python3 scripts/init_project.py \
+  --target /path/to/q1-client-brief \
+  --preset sdd-non-sw \
+  --preset-source https://github.com/<org>/openspec-sdd-kit.git \
+  --skills global
+
+# Stealth mode in a shared/client repo (writes .git/info/exclude; zero Git diff):
+python3 scripts/init_project.py --target /path/to/client-repo --preset standalone --local
+
 # Solo or self-contained repo (zero dependency on a second Git repo):
 python3 scripts/init_project.py --target /path/to/my-app --preset standalone --skills global
 ```
 
 **Available options:**
-- `--preset`: `sdd-core` *(default)*, `sdd-strict`, `standalone`, or any preset name available at `--preset-source` (e.g. a family preset)
+- `--preset`: `sdd-core` *(default)*, `sdd-strict`, `sdd-non-sw`, `standalone`, or any preset name available at `--preset-source` (e.g. a family preset)
 - `--preset-source`: a Git URL, or a folder **inside the target repo** (e.g. a family-layer submodule; stored repo-relative). Auto-detects `git remote get-url origin` on this kit if omitted (use `--allow-local-preset` only for local offline testing — never commit machine-local paths)
+- `--local`: stealth mode for shared/client repos (appends kit paths to `.git/info/exclude`, skips CI files)
+- `--with-templates`: copies `templates/specs/*.md` into `<target>/openspec/templates/`
 - `--ci`: `none` *(default)*, `github`, or `gitlab`
 - `--skills`: `global` *(default for solo)*, `project` *(recommended for multi-dev teams — commits `.agents/skills/` so teammates never need to clone this repo)*, or `none`
 
-Then fill in the verification levels in `<target>/AGENTS.md` and commit.
+Then run the **`bootstrap-agents`** skill (or manually fill in the verification levels in `<target>/AGENTS.md`) and commit.
 
 ---
 

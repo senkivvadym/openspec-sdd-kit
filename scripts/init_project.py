@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One-command OpenSpec SDD onboarding for any greenfield or brownfield project.
+"""One-command OpenSpec SDD onboarding for any greenfield, brownfield, or non-SW project.
 
 Dynamically discovers presets under `presets/*.yaml`. Any other preset name can be
 linked with --preset-source: a Git URL, or a folder inside the target repository
@@ -21,6 +21,14 @@ sys.path.insert(0, str(KIT_ROOT / "templates" / "scripts"))
 import sync_skills as skill_syncer  # noqa: E402
 
 REMOTE_URL_RE = re.compile(r"^(https?://|ssh://|git://|[A-Za-z0-9._-]+@[^:/\s]+:)")
+
+LOCAL_EXCLUDE_ENTRIES = (
+    "openspec/",
+    "AGENTS.md",
+    ".agents/skills/",
+    "PROGRESS.md",
+    ".scratch/",
+)
 
 
 def is_remote_url(value: str) -> bool:
@@ -149,8 +157,96 @@ def install_ci(kind: str, src: Path, dest: Path, submodule: str | None) -> None:
     dest.write_text(text, encoding="utf-8", newline="\n")
 
 
-def build_agents_md() -> str:
-    return (KIT_ROOT / "templates" / "agents" / "AGENTS.base.md").read_text(encoding="utf-8").rstrip() + "\n"
+def build_agents_md(*, non_sw: bool = False) -> str:
+    fname = "AGENTS.non-sw.md" if non_sw else "AGENTS.base.md"
+    return (KIT_ROOT / "templates" / "agents" / fname).read_text(encoding="utf-8").rstrip() + "\n"
+
+
+def find_git_dir(target_dir: Path) -> Path | None:
+    """Resolve the .git directory for target_dir (handles normal repos and worktrees)."""
+    if shutil.which("git"):
+        res = run_cmd(["git", "-C", str(target_dir), "rev-parse", "--git-dir"])
+        if res.returncode == 0 and res.stdout.strip():
+            gd = Path(res.stdout.strip())
+            return gd if gd.is_absolute() else (target_dir / gd).resolve()
+    dot_git = target_dir / ".git"
+    if dot_git.is_dir():
+        return dot_git
+    return None
+
+
+def configure_local_exclude(target_dir: Path, *, dry_run: bool) -> None:
+    """Write kit paths into .git/info/exclude for zero-footprint stealth adoption."""
+    git_dir = find_git_dir(target_dir)
+    if git_dir is None:
+        print(
+            "WARN: --local requested, but target is not a Git repository; skipped .git/info/exclude.",
+            file=sys.stderr,
+        )
+        return
+
+    exclude_file = git_dir / "info" / "exclude"
+    existing_lines: list[str] = []
+    if exclude_file.is_file():
+        existing_lines = exclude_file.read_text(encoding="utf-8").splitlines()
+
+    existing_set = {line.strip() for line in existing_lines}
+    to_add = [entry for entry in LOCAL_EXCLUDE_ENTRIES if entry not in existing_set]
+    if not to_add:
+        print(f"Stealth mode: {exclude_file} already excludes all OpenSpec kit paths.")
+        return
+
+    if dry_run:
+        print(f"[DRY-RUN] Would append {len(to_add)} entries to {exclude_file}")
+        return
+
+    exclude_file.parent.mkdir(parents=True, exist_ok=True)
+    block = ["", "# openspec-sdd-kit (--local stealth mode)"] + to_add
+    updated = ("\n".join(existing_lines).rstrip("\n") + "\n".join(block) + "\n").lstrip("\n")
+    exclude_file.write_text(updated, encoding="utf-8", newline="\n")
+    print(f"Stealth mode: appended {len(to_add)} kit entries to {exclude_file}.")
+
+
+def scaffold_non_sw_dirs(target_dir: Path, *, dry_run: bool) -> None:
+    """Create standard knowledge-work directories (sources/, deliverables/, evals/)."""
+    for rel in ("sources", "deliverables", "evals"):
+        d = target_dir / rel
+        if d.exists():
+            continue
+        if dry_run:
+            print(f"[DRY-RUN] Would create directory: {d}")
+        else:
+            d.mkdir(parents=True, exist_ok=True)
+            print(f"Created non-SW directory -> {d}")
+
+    rubric_src = KIT_ROOT / "templates" / "specs" / "eval-rubric.template.md"
+    rubric_dst = target_dir / "evals" / "eval-rubric.template.md"
+    if rubric_src.is_file() and not rubric_dst.exists():
+        if dry_run:
+            print(f"[DRY-RUN] Would copy eval rubric template -> {rubric_dst}")
+        else:
+            shutil.copyfile(rubric_src, rubric_dst)
+            print(f"Installed eval rubric template -> {rubric_dst}")
+
+
+def copy_spec_templates(target_dir: Path, *, force: bool, dry_run: bool) -> None:
+    """Optionally copy stack-agnostic reference templates into openspec/templates/."""
+    src_dir = KIT_ROOT / "templates" / "specs"
+    if not src_dir.is_dir():
+        return
+    dst_dir = target_dir / "openspec" / "templates"
+    if dry_run:
+        print(f"[DRY-RUN] Would copy templates from {src_dir} -> {dst_dir}")
+        return
+    dst_dir.mkdir(parents=True, exist_ok=True)
+    copied = 0
+    for item in sorted(src_dir.glob("*.md")):
+        dst = dst_dir / item.name
+        if dst.exists() and not force:
+            continue
+        shutil.copyfile(item, dst)
+        copied += 1
+    print(f"Copied {copied} reference template(s) -> {dst_dir}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -158,7 +254,7 @@ def main(argv: list[str] | None = None) -> int:
     default_preset = "sdd-core" if "sdd-core" in preset_choices else preset_choices[0]
 
     parser = argparse.ArgumentParser(
-        description="One-command OpenSpec SDD onboarding for greenfield or brownfield projects."
+        description="One-command OpenSpec SDD onboarding for greenfield, brownfield, or non-SW projects."
     )
     parser.add_argument("--target", required=True, type=Path, help="Target project repository directory")
     parser.add_argument(
@@ -195,6 +291,17 @@ def main(argv: list[str] | None = None) -> int:
         "--allow-local-preset",
         action="store_true",
         help="Allow linking a local filesystem preset path (for local evaluation only)",
+    )
+    parser.add_argument(
+        "--local",
+        dest="stealth_local",
+        action="store_true",
+        help="Stealth mode for shared/client repos: append kit paths to .git/info/exclude (zero Git diff)",
+    )
+    parser.add_argument(
+        "--with-templates",
+        action="store_true",
+        help="Copy reference templates (legacy baseline, eval rubric, handoff, ADR) into openspec/templates/",
     )
     parser.add_argument(
         "--force",
@@ -243,9 +350,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Error: {exc}", file=sys.stderr)
             return 1
 
+    is_non_sw = args.preset == "sdd-non-sw"
+
     print("=== OpenSpec SDD Project Setup ===")
     print(f"Target:       {target_dir}")
     print(f"Preset:       {args.preset}" + (f" (source: {preset_source})" if preset_source else ""))
+    print(f"Mode:         {'local stealth (.git/info/exclude)' if args.stealth_local else 'committed'}")
     print(f"CI:           {args.ci}")
     print(f"SkillsScope:  {args.skills}")
     print(f"Tools:        {args.tools}")
@@ -293,32 +403,42 @@ def main(argv: list[str] | None = None) -> int:
                 )
             cfg_text = config_path.read_text(encoding="utf-8")
             if not re.search(r"(?m)^context:", cfg_text):
-                updated = (
-                    cfg_text.rstrip()
-                    + "\n\ncontext: |\n  Follow AGENTS.md for all domain guardrails and build/test commands.\n"
+                pointer = (
+                    "Follow AGENTS.md for workspace red lines, source grounding, and rubric checks."
+                    if is_non_sw
+                    else "Follow AGENTS.md for all domain guardrails and build/test commands."
                 )
+                updated = cfg_text.rstrip() + f"\n\ncontext: |\n  {pointer}\n"
                 config_path.write_text(updated, encoding="utf-8", newline="\n")
                 print("Added AGENTS.md context pointer to openspec/config.yaml.")
 
-    # 2. Generate AGENTS.md from the stack-agnostic base template
+    # 2. Generate AGENTS.md (stack-agnostic software base or non-SW constitution)
     agents_dest = target_dir / "AGENTS.md"
     if agents_dest.is_file() and not args.force:
         print("Skipping AGENTS.md (already exists; use --force to overwrite).")
         print(
             "  Tip: Ensure your existing AGENTS.md includes the Tier S/M/L rule and Spec gate:\n"
-            "    - Tier S: skip OpenSpec, obey guardrails, run tests.\n"
+            "    - Tier S: skip OpenSpec, obey guardrails, run verification.\n"
             "    - Tier M/L: use OpenSpec (explore -> propose -> spec-check -> apply -> review -> archive).\n"
             "    - Spec gate: openspec validate --all --strict --json"
         )
     elif args.dry_run:
         print(f"[DRY-RUN] Would write {agents_dest}")
     else:
-        agents_dest.write_text(build_agents_md(), encoding="utf-8", newline="\n")
-        print("Created AGENTS.md.")
+        agents_dest.write_text(build_agents_md(non_sw=is_non_sw), encoding="utf-8", newline="\n")
+        print(f"Created AGENTS.md ({'non-SW' if is_non_sw else 'base'}).")
 
-    # 3. Optional CI workflow
+    # 2b. Non-SW workspace scaffolding & optional reference templates
+    if is_non_sw:
+        scaffold_non_sw_dirs(target_dir, dry_run=args.dry_run)
+    if args.with_templates:
+        copy_spec_templates(target_dir, force=args.force, dry_run=args.dry_run)
+
+    # 3. Optional CI workflow (skipped with warning in --local stealth mode)
     preset_submodule = containing_submodule(preset_source, target_dir) if preset_source.startswith("./") else None
-    if args.ci == "github":
+    if args.ci != "none" and args.stealth_local:
+        print("WARN: Skipping CI file installation in --local stealth mode to keep repo diff-free.", file=sys.stderr)
+    elif args.ci == "github":
         ci_dest = target_dir / ".github" / "workflows" / "openspec-validate.yml"
         ci_src = KIT_ROOT / "templates" / "ci" / "github-actions-openspec.yml"
         if ci_dest.is_file() and not args.force:
@@ -351,6 +471,10 @@ def main(argv: list[str] | None = None) -> int:
             dry_run=args.dry_run,
         )
 
+    # 4b. Stealth .git/info/exclude
+    if args.stealth_local:
+        configure_local_exclude(target_dir, dry_run=args.dry_run)
+
     # 5. Live verification + global OpenSpec runner skill sanity check
     if not args.dry_run:
         val_res = run_cmd(["openspec", "validate", "--all", "--strict", "--json"], cwd=target_dir)
@@ -372,9 +496,13 @@ def main(argv: list[str] | None = None) -> int:
             )
 
     print("\nNext steps:")
-    print(f"  1. Fill in the verification levels (build, tests, [HIL], [manual]) in {target_dir / 'AGENTS.md'}")
-    print("  2. Review openspec/config.yaml (add 'references:' if linking shared platform specs)")
-    print("  3. Commit the Day-0 SDD scaffolding and start your first Tier M change!")
+    print(f"  1. Run the `bootstrap-agents` skill (or manually fill verification levels in {target_dir / 'AGENTS.md'})")
+    if is_non_sw:
+        print("  2. Place read-only input files in sources/ and start your first deliverable change!")
+    else:
+        print("  2. Review openspec/config.yaml (add 'references:' if linking shared platform specs)")
+    if not args.stealth_local:
+        print("  3. Commit the Day-0 SDD scaffolding and start your first Tier M change!")
     return 0
 
 
