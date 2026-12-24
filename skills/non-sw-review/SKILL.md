@@ -1,6 +1,6 @@
 ---
 name: non-sw-review
-description: Performs a fresh, read-only deliverable, source-grounding, and rubric audit of an active non-software OpenSpec change (briefs, proposals, policies, research reports, SOPs) against its delta specs, Non-Goals, read-only sources/, evals/ rubric, and AGENTS.md red lines. Use before archiving a Tier M or Tier L non-software OpenSpec change or when an independent factual audit is requested. Do not use to edit deliverables, modify sources/, or review software code diffs (use code-review for software).
+description: Performs a fresh, read-only deliverable, source-grounding, and rubric audit of an active non-software OpenSpec change (briefs, proposals, policies, research reports, SOPs) against its delta specs, Non-Goals, read-only sources/, evals/ rubric, and AGENTS.md red lines. Use before archiving a Tier M or Tier L non-software OpenSpec change or when an independent factual audit is requested. Do not use to edit deliverables, modify sources/, or review software code diffs (use sdd-change-review for software).
 license: MIT
 allowed-tools: Read Glob Grep Bash(git diff:*) Bash(git status:*)
 metadata:

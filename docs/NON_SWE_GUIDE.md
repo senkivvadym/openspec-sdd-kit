@@ -11,12 +11,12 @@ Initialize any knowledge-work folder with one command:
 ```bash
 python3 scripts/init_project.py \
   --target /path/to/q1-ops-brief \
-  --stack non-sw \
+  --preset sdd-non-sw \
   --preset-source https://github.com/<org>/openspec-sdd-kit.git \
   --skills global
 ```
 
-*(When `--stack non-sw` is passed without `--preset`, `init_project.py` automatically selects `sdd-non-sw` and scaffolds the workspace below.)*
+*(Passing `--preset sdd-non-sw` installs `AGENTS.non-sw.md` and automatically scaffolds the workspace below.)*
 
 ```text
 <knowledge-workspace>/

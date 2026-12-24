@@ -28,7 +28,7 @@ Right-size ceremony to the blast radius of the change:
 |---|---|---|---|
 | **Tier S** | Typo, comment, build-flag tweak, obvious single-file bugfix with **no behavioral contract change** | **No (bypass)** | Edit directly under `AGENTS.md` guardrails → run build & test harness. |
 | **Tier M** | New feature, behavioral contract change, protocol/API/IPC modification, multi-module refactor | **Yes** | `explore` (+ drift check) → `propose` → `validate --strict` → **Spec Check** → Red-Green `apply` → **Fresh Read-Only Code Review** → `archive`. *(For non-behavioral multi-file refactors/infra, set `skip_specs: true` in `.openspec.yaml`.)* |
-| **Tier L** | Multi-session feature, major architecture change, cross-subsystem/multi-target overhaul | **Yes** | Same as Tier M; keep fresh-session handoff notes inside `openspec/changes/<name>/tasks.md` (or a git-excluded `PROGRESS.md`), and use `sync` mid-flight if long-lived. |
+| **Tier L** | Multi-session feature, major architecture change, cross-subsystem/multi-target overhaul | **Yes** | Same as Tier M; keep fresh-session handoff notes inside `openspec/changes/<name>/tasks.md` (or a git-ignored `PROGRESS.md`), and use `sync` mid-flight if long-lived. |
 
 ### 2.2 Repository Topology (Pick per Project — Don't Lock Into One)
 
@@ -89,6 +89,7 @@ flowchart TD
         │   ├── proposal.md          # Intent, scope, explicit Out of Scope
         │   ├── design.md            # Architecture, resource/timing/threading impact, Resolved Decisions
         │   ├── tasks.md             # Ordered Red-Green implementation checklist
+        │   ├── verification.md      # [HIL]/[manual] checks, if any: done, failed or skipped
         │   └── specs/
         │       └── <capability>/
         │           └── spec.md      # Delta spec (ADDED / MODIFIED / REMOVED)
@@ -104,11 +105,11 @@ flowchart TD
 ```
 
 Ready-to-use starters live under [`templates/`](../templates/):
-- `templates/agents/AGENTS.base.md` (with `## Workflow Overrides`) + `templates/agents/overlays/{embedded-cpp,qt-cpp,rust,generic-sw,non-sw}.md`
-- `templates/specs/` (`legacy-baseline-spec`, `hardware-interface-spec`, `eval-rubric`, `handoff-progress`, `adr`)
+- `templates/agents/AGENTS.base.md` (stack-agnostic software base with `## Workflow Overrides`) and `templates/agents/AGENTS.non-sw.md` (non-software knowledge-work constitution)
+- `templates/specs/` (`legacy-baseline-spec`, `eval-rubric`, `handoff-progress`, `adr`)
 - `templates/openspec/config.preset.yaml` and `config.standalone.yaml`
 - `templates/ci/github-actions-openspec.yml` and `gitlab-ci-openspec.yml`
-- `templates/scripts/install_openspec.py` and `sync_skills.py` (stdlib-only Python 3.9+)
+- `templates/scripts/sync_skills.py` (stdlib-only Python 3.9+)
 
 See also [`docs/NON_SWE_GUIDE.md`](NON_SWE_GUIDE.md) for knowledge-work deliverables (`sdd-non-sw`) and [`docs/EXECUTION_PATTERNS.md`](EXECUTION_PATTERNS.md) for brownfield archaeology, execution patterns, and multi-session handoffs.
 
@@ -117,12 +118,17 @@ See also [`docs/NON_SWE_GUIDE.md`](NON_SWE_GUIDE.md) for knowledge-work delivera
 ## 4. How to Start (Day-0 Onboarding)
 
 ### 4.1 Machine / Container Setup (Pinned Binary)
-Pin the exact OpenSpec release tag with `SHA256SUMS` verification using `templates/scripts/install_openspec.py`:
-- Installs pinned `v2.4.1` across Windows/macOS/Linux (including Alpine musl) and disables telemetry (`openspec config set telemetry.enabled false`).
-- Then install OpenSpec's built-in runner skills globally once per machine:
+Pin the exact OpenSpec release with OpenSpec's official installer (handles Windows/macOS/Linux including Alpine musl, and verifies the release's `SHA256SUMS`), disable telemetry, and install OpenSpec's built-in runner skills globally once per machine:
   ```bash
+  # Linux / macOS (official installer: pinned version, SHA256SUMS verified)
+  curl -fsSL https://openspec.dev/cli/install.sh | OPENSPEC_VERSION=v2.4.1 sh
+  # Windows (PowerShell)
+  $env:OPENSPEC_VERSION = "v2.4.1"; irm https://openspec.dev/cli/install.ps1 | iex
+  
+  openspec config set telemetry.enabled false   # or export OPENSPEC_TELEMETRY=0
   openspec init --tools <your-tool-id> --scope global
   ```
+- Upgrade later with `openspec install <version>`; bake the same commands into devcontainers/Dockerfiles.
   *(Use `--scope project` **only** if hosted cloud coding agents must read skills from inside the checked-out repository.)*
 - Sync shared kit skills (from a pinned Git tag/commit) via `templates/scripts/sync_skills.py`.
 
@@ -135,22 +141,21 @@ python3 scripts/init_project.py \
   --target /path/to/my-device-fw \
   --preset sdd-strict \
   --preset-source https://github.com/<org>/openspec-sdd-kit.git \
-  --stack embedded-cpp \
   --ci github \
   --skills global
 
 # Solo or self-contained repo:
-python3 scripts/init_project.py --target /path/to/my-qt-app --preset standalone --stack qt-cpp
+python3 scripts/init_project.py --target /path/to/my-app --preset standalone
 ```
 
 What `init_project.py` automates safely (never overwriting an existing `AGENTS.md` or `openspec/config.yaml` unless `--force`):
 1. Runs `openspec init --tools <tools>` (if `openspec/` does not already exist).
 2. Links `sdd-core` or `sdd-strict` via `openspec preset add` (or copies `config.standalone.yaml` when `--preset standalone`) and adds the 1-line `Follow AGENTS.md...` context pointer.
-3. Generates `AGENTS.md` from `AGENTS.base.md` + your chosen stack overlay (`none`, `embedded-cpp`, `qt-cpp`, `rust`).
+3. Generates a stack-agnostic `AGENTS.md` from `AGENTS.base.md` (add your stack/domain rules to it).
 4. Optionally installs path-filtered CI (`github` or `gitlab`) and syncs shared skills (`global` or `project`).
 5. Runs `openspec validate --all --strict --json` and `openspec lifecycle actions` to verify the setup immediately.
 
-After running `init_project.py`, fill in your repo's exact Build/Test commands in `AGENTS.md` and commit the Day-0 scaffolding.
+After running `init_project.py`, fill in the verification levels your repo actually has (build, automated tests, `[HIL]`, `[manual]`) in `AGENTS.md` and commit the Day-0 scaffolding.
 
 ### 4.3 Brownfield First-Change Strategy
 1. **Do NOT spec the existing codebase upfront.** Run `init_project.py` (Section 4.2) and commit the lightweight Day-0 scaffolding.
@@ -162,7 +167,7 @@ After running `init_project.py`, fill in your repo's exact Build/Test commands i
 ### 4.4 Starting in Stealth Mode (Zero Repo Footprint)
 1. **Quick local stealth inside an existing repo (`.git/info/exclude`):**
    ```bash
-   python3 scripts/init_project.py --target /path/to/client-repo --preset standalone --stack generic-sw --local
+   python3 scripts/init_project.py --target /path/to/client-repo --preset standalone --local
    ```
    Appends `openspec/`, `AGENTS.md`, `.agents/skills/`, and `PROGRESS.md` to `.git/info/exclude` so `git status` stays completely clean.
 2. **External local Git-backed store (keeps files completely outside the repo):**
@@ -185,7 +190,11 @@ flowchart LR
     E -- "Fail" --> D
     E -- "Pass" --> F["6. Fresh Read-Only Review"]
     F -- "Critical/High" --> D
-    F -- "Clean" --> G["7. Archive (merge deltas -> living specs)"]
+    F -- "Clean" --> G["7. HIL / manual checks: done or skipped"]
+    G -- "Failed" --> D
+    G -- "Closed" --> P["8. Pull request"]
+    P -- "Changes requested" --> D
+    P -- "Approved" --> H["9. Archive as last commit, then merge"]
 ```
 
 1. **Explore & Just-in-Time Drift Check (Read-Only):**
@@ -196,7 +205,7 @@ flowchart LR
      git log --since="<that-date>" --stat -- <relevant-src-paths>
      ```
 2. **Propose (`openspec new change <kebab-name>`):**
-   - Complete the `spec-driven` DAG: `proposal.md` → delta `specs/<cap>/spec.md` (`ADDED` / `MODIFIED` / `REMOVED`) → `design.md` → `tasks.md` (Red-Green pairs).
+   - Complete the `spec-driven` DAG: `proposal.md` → delta `specs/<cap>/spec.md` (`ADDED` / `MODIFIED` / `REMOVED`) → `design.md` → `tasks.md` (Red-Green pairs), plus `verification.md` for `[HIL]`/`[manual]` checks.
    - Check progress anytime with `openspec status --change <name>`.
 3. **Spec Check & Clarify Gate (`change.apply.before` → `spec-check`):**
    - Run `openspec validate <name> --strict --json`.
@@ -204,13 +213,21 @@ flowchart LR
 4. **Red-Green Apply (`openspec instructions apply --change <name> --json`):**
    - Work through `tasks.md` one Red-Green pair at a time: add failing tests directly from delta spec scenarios → confirm **Red** → implement minimal code → confirm **Green** → check off `[x]`.
    - **Mid-flight pivot:** Update delta specs/design/tasks first (`update` workflow), re-validate `--strict`, then resume `apply`.
-   - **Tier L multi-session handoff:** Record completed tasks, branch/test state, and exact next task in `openspec/changes/<name>/tasks.md` (or a git-excluded `PROGRESS.md`) before closing the session; resume fresh from `openspec instructions apply --change <name> --json`.
+   - **Tier L multi-session handoff:** Record completed tasks, branch/test state, and exact next task in `openspec/changes/<name>/tasks.md` (or a git-ignored `PROGRESS.md`) before closing the session; resume fresh from `openspec instructions apply --change <name> --json`.
 5. **Build & Test Gate (`change.apply.completed` → `run-tests`):**
    - Run the Build (warnings-as-errors) and Test commands declared in `AGENTS.md`.
-6. **Fresh Read-Only Code Review (`change.archive.before` → `code-review`):**
-   - Spawn a **fresh read-only reviewer** (separate subagent or clean session with no edit tools) using the `code-review` skill to audit `git diff` against delta specs and `AGENTS.md`. *(Supersedes OpenSpec's built-in `openspec-verify-change` when enabled so you don't double-run overlapping reviews.)*
-   - Fix all Critical/High findings (and worthwhile Medium boundary/safety catches), then re-run tests.
-7. **Archive / Sync:**
+6. **Fresh Read-Only Code Review (`change.apply.completed` → `code-review`):**
+   - Spawn a **fresh read-only reviewer** (separate subagent or clean session with no edit tools) using the `sdd-change-review` skill to audit `git diff` against delta specs and `AGENTS.md`. *(Supersedes OpenSpec's built-in `openspec-verify-change` when enabled so you don't double-run overlapping reviews.)*
+   - Fix all Critical/High findings (and worthwhile Medium boundary/safety catches), adding each fix as a task to `tasks.md`, then repeat every `change.apply.completed` action on the new diff.
+7. **Hardware & Manual Checks (`verification.md`):**
+   - They are not in `tasks.md` because OpenSpec has no hook between "code done" and "all tasks done": build, tests and review must run before anyone spends time on a bench, and a skipped check must not look like a passed one.
+   - Each check ends as `done` or, by explicit decision of the user, `skipped` (reason, who, what stays unverified). A failed check adds a fix task to `tasks.md`; steps 4 to 6 then repeat for the new diff.
+   - Validation by a separate team is outside this workflow and does not hold up the archive.
+   - `sdd-strict` checks this file and the reviewed commit before archiving (`change.archive.before` → `final-check`). OpenSpec itself does not validate `verification.md`.
+8. **Pull Request:**
+   - Open it before archiving: the reviewer can still ask for changes or refuse a skipped check, and an archived change is not edited any more.
+   - Never rebase or squash the branch: `review.md` and `verification.md` refer to commits by hash. Update it by merging the base branch into it.
+9. **Archive / Sync (last commit, after approval), then merge with a merge commit:**
    - **Long-lived Tier L change not ready to close?** Use the `sync` workflow (`openspec-sync-specs`) to fold completed deltas into `openspec/specs/` while keeping the change active.
    - **Completed change?** Archive via the **archive skill** (`openspec-archive-change`, preferred for complex prose merges) or `openspec archive <name> --yes`.
    - Verify post-archive health:
@@ -232,7 +249,7 @@ flowchart LR
 | `openspec/config.yaml`, `openspec/specs/`, `openspec/changes/` | **Yes** (Patterns A & B) | For Pattern C, code repos commit *only* `openspec/config.yaml`; specs/changes live in the store repo. |
 | `.agents/skills/<custom-skill>/` | **Yes** (repo-specific or repo-pinned org skills) | Follows `agentskills.io`. Never commit unpinned third-party skills. |
 | OpenSpec built-in `openspec-*` skills | **No** (keep `--scope global`) | Exception: commit `--scope project` if hosted cloud coding agents require them. |
-| `PROGRESS.md` | **No** (or delete before merge) | Ephemeral session handoff; add to `.git/info/exclude` if kept local. |
+| `PROGRESS.md` | **No** (or delete before merge) | Ephemeral session handoff; list it in the project's `.gitignore`. |
 | `openspec workset` files | **No** | Purely local machine paths. |
 
 ### 6.2 Path-Filtered CI Gates (Never Block Non-SDD Teammates)
@@ -253,14 +270,16 @@ openspec validate --all --strict --archived --json
 
 ## 7. Team & Cross-Team Consistency Architecture
 
-Even when teammates use different AI tools (Antigravity, Claude Code, Cursor, Copilot, Codex) across multiple projects, consistency is enforced by **four locked layers**:
+Even when teammates use different AI coding agents and model providers across multiple projects, consistency is enforced by **four locked layers**:
 
 | Layer | Mechanism | Shared Via | Analog |
 |---|---|---|---|
-| **1. Tooling Driver** | Pinned `openspec` binary (`v2.4.1`) + global `openspec-*` runner skills | `install_openspec.py` / devcontainer / Dockerfile | Pinned `cmake` / `cargo` binary |
+| **1. Tooling Driver** | Pinned `openspec` binary (`v2.4.1`) + global `openspec-*` runner skills | official installer (`OPENSPEC_VERSION`) / devcontainer / Dockerfile | Pinned `cmake` / `cargo` binary |
 | **2. Workflow Contract** | `openspec/config.yaml` + SHA-pinned **`openspec preset`** (`sdd-core` / `sdd-strict`) | Committed in repo + this `openspec-sdd-kit` repo | Shared build/lint presets |
 | **3. Compound Knowledge** | `AGENTS.md` + living `openspec/specs/` + versioned **`agentskills.io`** skills | Committed in repo + pinned tag sync from `skills/` | Shared internal libraries |
 | **4. Objective Gate** | Warnings-as-errors build, automated tests, `openspec validate --strict`, CI | Committed harness + path-filtered CI | Automated test suite |
+
+**Families of projects:** add a small family repository, mounted as a submodule at the same path in every project (README: *Families of Projects*). It owns the family preset (linked by repo-relative path), the family rules (referenced from each project's `AGENTS.md`), and family skills; each project keeps its own specs.
 
 See [`docs/AGENT_SKILLS_GUIDE.md`](AGENT_SKILLS_GUIDE.md) for the complete `agentskills.io` authoring standard, progressive disclosure rules, compound promotion loop, and security hygiene.
 
@@ -268,8 +287,10 @@ See [`docs/AGENT_SKILLS_GUIDE.md`](AGENT_SKILLS_GUIDE.md) for the complete `agen
 
 ## 8. Field-Tested Gotchas & Anti-Patterns (`v2.4.1`)
 
+- **Presets do not compose:** A change uses exactly **one** preset (the first linked one, or `openspec new change --preset <name>`); linking two presets does not merge their rules. Project-level `rules:` / `context:` in `openspec/config.yaml` *are* appended on top of the chosen preset. Family layers therefore ship a self-contained copy (see the README section *Families of Projects*).
 - **YAML colons in `config.yaml` / `presets/*.yaml` lists:** Any unquoted list item containing `: ` (colon + space) is parsed by YAML as a mapping and **silently ignored** by OpenSpec. Always double-quote rule/guidance strings.
 - **Strict scenario formatting:** Scenarios **must** use `#### Scenario: <name>` (exactly 4 `#`s) with both `WHEN`/`GIVEN` and `THEN`. Requirement descriptions over 500 characters fail `validate --strict` (move details into scenarios).
+- **Proposal-only pushes fail CI:** strict validation needs at least one delta spec (or `skip_specs: true`). Push once the specs exist.
 - **`## Purpose` rule:** Include `## Purpose` (50+ chars) **only** for brand-new capabilities; omit it on deltas for existing capabilities.
 - **Complete `MODIFIED` blocks:** Copy the **entire** existing requirement block (header + description + all scenarios) under `## MODIFIED Requirements` before editing — partial blocks lose scenarios on archive.
 - **CLI `archive` vs. Archive Skill:** The deterministic CLI spec merger is in maintenance mode; with AI agents, prefer the **archive skill** (`openspec-archive-change`) for complex merges, and always inspect the merged `openspec/specs/` diff.

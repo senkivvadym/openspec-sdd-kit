@@ -7,6 +7,9 @@ openspec_validate:
   variables:
     OPENSPEC_VERSION: "v2.4.1"
     OPENSPEC_TELEMETRY: "0"
+    OPENSPEC_INSTALL_DIR: "/usr/local/bin"
+    # If the linked preset lives in a submodule (e.g. a family layer), uncomment:
+    # GIT_SUBMODULE_STRATEGY: recursive
   rules:
     - changes:
         - openspec/**/*
@@ -14,17 +17,9 @@ openspec_validate:
     - apt-get update && apt-get install -y --no-install-recommends curl ca-certificates git tar
     # If openspec/config.yaml links a PRIVATE GitLab preset repo, uncomment:
     # - git config --global url."https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/".insteadOf "https://${CI_SERVER_HOST}/"
-    - |
-      set -euo pipefail
-      BASE="https://github.com/Fission-AI/OpenSpec/releases/download/${OPENSPEC_VERSION}"
-      ASSET="openspec-linux-x64.tar.gz"
-      curl -fsSLO "${BASE}/${ASSET}"
-      curl -fsSLO "${BASE}/SHA256SUMS"
-      grep " ${ASSET}$" SHA256SUMS | sha256sum -c -
-      tar -xzf "${ASSET}" -C /usr/local/bin openspec
-      chmod +x /usr/local/bin/openspec
-      rm -f "${ASSET}" SHA256SUMS
-      openspec --version
+    # Official installer: honours OPENSPEC_VERSION / OPENSPEC_INSTALL_DIR and verifies SHA256SUMS.
+    - curl -fsSL https://openspec.dev/cli/install.sh | sh
+    - openspec --version
   script:
     - openspec validate --all --strict --json
     - openspec validate --all --strict --archived --json

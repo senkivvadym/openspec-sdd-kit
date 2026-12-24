@@ -35,7 +35,7 @@ Never reverse-engineer specs for an entire legacy codebase upfront ("Touch It ->
 | Pattern | When to Use | Mechanics |
 |---|---|---|
 | **1. Single-Agent Fresh Resets** *(~80% default)* | Standard Tier M features & briefs | Reset context between `propose`, `apply`, and `review`. Disk artifacts (`openspec/`, `PROGRESS.md`, Git) are the sole bridge. |
-| **2. Evaluator-Optimizer** | High-risk code, embedded safety, executive briefs | Implementer submits diff; fresh read-only reviewer (`code-review` / `non-sw-review`, ideally different model) critiques; max **3** fix cycles before escalating to human. |
+| **2. Evaluator-Optimizer** | High-risk code, embedded safety, executive briefs | Implementer submits diff; fresh read-only reviewer (`sdd-change-review` / `non-sw-review`, ideally different model) critiques; max **3** fix cycles before escalating to human. |
 | **3. Red-Green Isolation** | Defeating test reward-hacking | Session A writes failing tests strictly from delta spec scenarios (Red); Session B implements minimal code to pass (Green) without weakening assertions. |
 | **4. Bounded Autonomous Loop** | Well-specified Tier M/L tasks while away | Isolated Git worktree (`auto/<slug>`), hardened container, hard `--max-turns` + retry + timeout caps, commits to draft branch/PR only, writes `PROGRESS.md` on stop. |
 | **5. Parallel Worktrees** | Disjoint multi-module work | One Git worktree per independent OpenSpec change with strictly non-overlapping file ownership; merge sequentially and run full harness after each merge. |
@@ -48,7 +48,7 @@ Keep humans at the highest-leverage gates and route models intentionally:
 - **Gate 1 (Post-Clarify):** Approve `proposal.md` + delta `specs/` after all `## Open Questions` are resolved *(strongest reasoning model)*.
 - **Gate 2 (Post-Plan/Design):** Approve `design.md` + `tasks.md` *(strongest reasoning model)*.
 - **Execution (`apply`):** Fast, tool-fluent coding model burning through scoped Red-Green pairs in fresh context.
-- **Gate 3 (Pre-Archive):** Independent read-only review (`code-review` / `non-sw-review`, *strongest reasoning/cross-model*) + human diff sign-off before `archive` & Compound step.
+- **Gate 3 (Pre-Archive):** Independent read-only review (`sdd-change-review` / `non-sw-review`, *strongest reasoning/cross-model*) + human diff sign-off before `archive` & Compound step.
 
 ---
 

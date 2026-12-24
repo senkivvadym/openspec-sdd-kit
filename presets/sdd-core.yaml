@@ -4,12 +4,13 @@ rules:
   proposal:
     - "Keep concise (<300 words). Explicitly list Out of Scope (Non-Goals) items."
   specs:
-    - "Every requirement must include concrete WHEN/THEN scenarios verifiable by automated tests (tag hardware- or GUI-only checks explicitly as [HIL], [manual], or [compile-check])."
+    - "Every requirement must include concrete WHEN/THEN scenarios. Untagged scenarios are verified by automated tests; tag every other scenario with the verification level that proves it ([compile-check], [HIL], or [manual]) as declared in AGENTS.md. The tag comes first in the scenario name: '#### Scenario: [HIL] <name>'."
     - "Never silently guess external contracts, error recovery, timing, or ownership semantics; list unresolved ambiguities under '## Open Questions' with recommended defaults."
   design:
     - "Document resource, performance, concurrency, or target-specific impacts."
   tasks:
-    - "Use Red-Green pairs for host-testable logic: (1) add failing test(s) from delta spec scenarios, (2) implement minimal code to pass; tag hardware/GUI-only checks [HIL] or [manual]."
+    - "Use Red-Green pairs for host-testable logic: (1) add failing test(s) from delta spec scenarios, (2) implement minimal code to pass."
+    - "Put every [HIL] and [manual] check in verification.md next to tasks.md, never in tasks.md: tasks.md holds only work that can be finished without target hardware. Give each check a heading '### [HIL] <requirement or scenario>' (or [manual]), Setup, Steps, Expected, and 'Status: open'."
 
 operations:
   apply:
@@ -19,7 +20,7 @@ operations:
       - "Mid-flight revision: if implementation or bring-up uncovers invalid assumptions, pause and update delta specs, design, and tasks before continuing."
   archive:
     guidance:
-      - "Verify all tasks are complete, review the merged living spec diff, remove any temporary PROGRESS.md, and run strict validation after archiving."
+      - "Verify all tasks are complete and every check in verification.md (if any) is done or explicitly skipped by the user, with the reason and what stays unverified. Remove any temporary PROGRESS.md, review the merged living spec diff, and run strict validation after archiving."
       - "Compound step (2-5 min): capture any recurring mistake, quirk, or guardrail into a regression test, AGENTS.md bullet, or skill before closing."
 
 lifecycle:
@@ -34,16 +35,17 @@ lifecycle:
     run-tests:
       title: Build & Run Tests
       instructions: |
-        Run the Build and Test commands declared in AGENTS.md (honoring any `## Workflow Overrides`).
-        The build must succeed with zero warnings (under warnings-as-errors) and all tests must pass.
+        Run every automated verification level declared in AGENTS.md (build, plus automated tests if declared), honoring any `## Workflow Overrides`.
+        The build must succeed with zero warnings beyond the baseline declared in AGENTS.md (if any), and all automated tests must pass.
+        List the [HIL] and [manual] checks in verification.md that are still open for the user.
 
     code-review:
       title: Fresh Read-Only Code Review
       instructions: |
-        Run a fresh read-only reviewer (separate subagent or clean session with no edit tools) following the `code-review` skill to check `git diff` against:
+        Run a fresh read-only reviewer (separate subagent or clean session with no edit tools) following the `sdd-change-review` skill to check `git diff` against:
         1. Every requirement and scenario in `openspec/changes/<change>/specs/` and Non-Goals in `proposal.md`.
         2. Every guardrail and `## Workflow Overrides` entry in `AGENTS.md`.
-        Report severity-ranked findings with file:line references. Fix all Critical and High findings before archiving.
+        Report severity-ranked findings with file:line references. Fix all Critical and High findings before archiving: add each fix as a task to tasks.md, then repeat every `change.apply.completed` action.
 
   triggers:
     - on: change.apply.before
@@ -52,6 +54,6 @@ lifecycle:
     - on: change.apply.completed
       action: run-tests
       mode: auto
-    - on: change.archive.before
+    - on: change.apply.completed
       action: code-review
       mode: suggest

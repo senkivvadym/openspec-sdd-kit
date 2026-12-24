@@ -3,29 +3,35 @@
 All notable changes to `openspec-sdd-kit` are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning (`vMAJOR.MINOR.PATCH`).
 
-## [1.1.0] - 2026-12-24
+## [Unreleased]
 
 **Pinned OpenSpec CLI:** `v2.4.1` (standalone native binary, zero Node.js)
 
 ### Added
-- **Non-Software Knowledge-Work Support:**
+- **Family preset from inside the project:** `init_project.py --preset-source <folder-in-target-repo>` (e.g. a family-layer submodule) is accepted without `--allow-local-preset`; OpenSpec records it repo-relative (`path: ../<folder>`), so the submodule commit pins the preset. `--preset` accepts preset names from any `--preset-source`.
+- **CI submodule checkout:** when the linked preset lives inside a git submodule (per `.gitmodules`), `init_project.py --ci github|gitlab` enables submodule checkout in the installed CI template. The templates note that private submodules need a token.
+- **Non-Software Knowledge-Work Support (`sdd-non-sw`):**
   - `presets/sdd-non-sw.yaml` with `spec-check`, `rubric-check`, and `non-sw-review` lifecycle hooks enforcing 100% source grounding (`sources/`) and `[DATA GAP]` honesty.
-  - `templates/agents/overlays/non-sw.md` (standalone Knowledge-Work constitution) and `templates/agents/overlays/generic-sw.md`.
-  - `docs/NON_SWE_GUIDE.md` and automatic `sources/`, `deliverables/`, `evals/` scaffolding in `scripts/init_project.py`.
+  - `templates/agents/AGENTS.non-sw.md`, `docs/NON_SWE_GUIDE.md`, and automatic `sources/`, `deliverables/`, `evals/` scaffolding when onboarding with `--preset sdd-non-sw`.
 - **New Shared Skills (`agentskills.io`):**
-  - `skills/session-handoff/` (concise `<80`-line `PROGRESS.md` handoffs for Tier L, laptop switching, and autonomous runs).
-  - `skills/bootstrap-agents/` (auto-inspects real repo configs to tailor `AGENTS.md` without hallucinating commands).
+  - `skills/session-handoff/` (`<80`-line `PROGRESS.md` handoffs for Tier L and machine switching).
+  - `skills/bootstrap-agents/` (inspects real repo configs to auto-tailor `AGENTS.md`).
   - `skills/non-sw-review/` (fresh read-only deliverable, citation, confidentiality, and rubric audit).
-- **Reusable Reference Templates (`templates/specs/`):**
-  - `legacy-baseline-spec.template.md`, `hardware-interface-spec.template.md`, `eval-rubric.template.md`, `handoff-progress.template.md`, and `adr.template.md` (installable via `--with-templates`).
-- **Stealth Corporate Mode:** `--local` flag in `scripts/init_project.py` writing kit paths to `.git/info/exclude` for zero Git diff.
-- **Methodology Guide:** `docs/EXECUTION_PATTERNS.md` covering the 5-discipline AI stack, Strangler-Fig brownfield archaeology, execution escalation ladder, human choke points, and model routing.
+- **Stack-Agnostic Reference Templates (`templates/specs/`):** `legacy-baseline-spec.template.md`, `eval-rubric.template.md`, `handoff-progress.template.md`, and `adr.template.md` (installable via `--with-templates`).
+- **Stealth Local Mode:** `--local` flag in `scripts/init_project.py` writing kit paths to `.git/info/exclude` for zero Git diff.
+- **Docs:** README *Families of Projects*, playbook gotcha *"presets do not compose"*, and `docs/EXECUTION_PATTERNS.md` (5-discipline stack, Strangler-Fig archaeology, execution escalation ladder, human choke points, model routing).
 
 ### Changed
-- **Upgraded Presets (`sdd-core`, `sdd-strict`, `config.standalone.yaml`):** Added Clarify interrogation gate (4-8 questions with recommended defaults), Mid-Flight Revision rule, and post-archive Compound Engineering step.
-- **Upgraded Skills:** Enriched `code-review` (3-dimension Completeness/Correctness/Coherence + anti-reward-hacking + Non-Goals) and `spec-drift-check` (4-bucket drift taxonomy + severity ordering); all skills now honor `## Workflow Overrides` in `AGENTS.md`.
-- **Upgraded `AGENTS.base.md`:** Added `## Workflow Overrides` section and archive truth-hierarchy guardrail.
-- **Expanded `scripts/verify_kit.py`:** Covers all 5 skills, `sdd-non-sw` preset, non-SW onboarding, `--with-templates`, and `--local` stealth mode.
+- **Pull request before archive:** the archive is the last commit, after approval. Branches are updated by merging the base branch, never by rebase or squash.
+- **Hardware and manual checks (`verification.md`) & `final-check`:** `[HIL]`/`[manual]` checks live in `verification.md` next to `tasks.md`; `sdd-strict` saves `review.md` and verifies `verification.md` + reviewed commit in `final-check` before archiving.
+- **Upgraded Presets (`sdd-core`, `sdd-strict`, `config.standalone.yaml`):** Added Clarify interrogation gate (4-8 questions with recommended defaults), Mid-Flight Revision rule, and post-archive Compound Engineering step alongside the pilot workflow improvements (warning baseline, tag syntax, repeat checks after fixes).
+- **Tool-neutral & stack-agnostic core:** renamed `skills/code-review` to `skills/sdd-change-review` (enriched with 3-dimension/Non-Goals/anti-reward-hacking audit), enriched `skills/spec-drift-check` (4-bucket taxonomy), added `## Workflow Overrides` to `AGENTS.base.md`, and made `AGENTS.base.md` cover the step-by-step CLI route, self-contained repositories, and `## Found Along the Way`.
+- **CI matrix:** Removed `macos-latest` from `.github/workflows/validate-kit.yml` (runs on `[ubuntu-latest, windows-latest]`).
+- **`.gitattributes`:** `* text=auto eol=lf` for every text file (fixes CRLF-dirty checkouts on Windows/WSL and `-dirty` skill version stamps).
+
+### Removed
+- `templates/scripts/install_openspec.py` (superseded by the official installer and `openspec install <version>`).
+- **Stack overlays** (`templates/agents/overlays/embedded-cpp|qt-cpp|rust.md`, `--stack`) and **stack review checklists** (`skills/sdd-change-review/references/stack-checklists.md`). Stack/domain rules belong to family layers or projects; the review skill loads a checklist named in the project's `AGENTS.md`, if any.
 
 ## [1.0.0] - 2026-12-19
 

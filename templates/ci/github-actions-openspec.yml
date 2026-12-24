@@ -25,24 +25,21 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        # If the linked preset lives in a submodule (e.g. a family layer), check it out too
+        # (private submodules also need `token:` with read access to them):
+        # with:
+        #   submodules: true
 
       # If openspec/config.yaml links a PRIVATE preset repo, configure read-only Git auth here:
       # - name: Configure Git auth for private preset repo
       #   run: git config --global url."https://x-access-token:${{ secrets.PRESET_REPO_TOKEN }}@github.com/".insteadOf "https://github.com/"
 
+      # Official installer: honours OPENSPEC_VERSION and verifies the release's SHA256SUMS.
       - name: Install pinned OpenSpec CLI (SHA256 verified)
         run: |
           set -euo pipefail
-          BASE="https://github.com/Fission-AI/OpenSpec/releases/download/${OPENSPEC_VERSION}"
-          ASSET="openspec-linux-x64.tar.gz"
-          curl -fsSLO "${BASE}/${ASSET}"
-          curl -fsSLO "${BASE}/SHA256SUMS"
-          grep " ${ASSET}$" SHA256SUMS | sha256sum -c -
-          mkdir -p "$HOME/.local/bin"
-          tar -xzf "${ASSET}" -C "$HOME/.local/bin" openspec
-          chmod +x "$HOME/.local/bin/openspec"
+          curl -fsSL https://openspec.dev/cli/install.sh | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          rm -f "${ASSET}" SHA256SUMS
           "$HOME/.local/bin/openspec" --version
 
       - name: Validate active changes, living specs, and config (strict)

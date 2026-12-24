@@ -1,12 +1,11 @@
-<!-- STANDALONE_CONSTITUTION -->
 # Knowledge-Work & Deliverables Constitution
 
 > Tier 0 always-loaded context for non-software work (consulting briefs, technical reports, proposals, policies, research, SOPs). Run `bootstrap-agents` to tailor placeholders. Keep under ~120 lines.
 
 ## Workspace Overview
 - **Initiative:** `<replace with project, client engagement, or initiative name>`
-- **Primary Audience:** `<e.g., Executive leadership, client engineering lead, compliance reviewers>`
-- **Output Formats:** `<e.g., Markdown briefs, Typst/Pandoc PDFs, policy SOPs>`
+- **Primary Audience:** `<e.g., Executive leadership, client lead, compliance reviewers>`
+- **Output Formats:** `<e.g., Markdown briefs, PDF reports, policy SOPs>`
 
 ## Workspace Layout
 - `openspec/specs/` — Living standards, style guides, and evergreen reference policies

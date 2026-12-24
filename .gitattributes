@@ -1,5 +1,2 @@
-# Standardize Python, Markdown, and YAML to LF across Windows/Linux/macOS
-*.py text eol=lf
-*.md text eol=lf
-*.yml text eol=lf
-*.yaml text eol=lf
+# Normalize every text file to LF in the repository and working tree on all OSes
+* text=auto eol=lf

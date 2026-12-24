@@ -25,15 +25,20 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install pinned OpenSpec CLI (SHA256 verified)
+      # Official installers: honour OPENSPEC_VERSION and verify the release's SHA256SUMS.
+      - name: Install pinned OpenSpec CLI (Linux/macOS)
+        if: runner.os != 'Windows'
         shell: bash
         run: |
-          python templates/scripts/install_openspec.py
-          if [ "${RUNNER_OS}" = "Windows" ]; then
-            echo "$LOCALAPPDATA/Programs/openspec" >> "$GITHUB_PATH"
-          else
-            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          fi
+          curl -fsSL https://openspec.dev/cli/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Install pinned OpenSpec CLI (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          irm https://openspec.dev/cli/install.ps1 | iex
+          "$env:LOCALAPPDATA\Programs\openspec" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
       - name: Verify skills (agentskills.io), presets, templates, and scripts
         run: python scripts/verify_kit.py

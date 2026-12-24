@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """One-command OpenSpec SDD onboarding for any greenfield, brownfield, or non-SW project.
 
-Dynamically discovers presets under `presets/*.yaml` and stack overlays under
-`templates/agents/overlays/*.md` so private org repos can add custom presets and
-overlays additively without editing this script.
+Dynamically discovers presets under `presets/*.yaml`. Any other preset name can be
+linked with --preset-source: a Git URL, or a folder inside the target repository
+(e.g. a family-layer submodule), which OpenSpec records as a repo-relative path.
 """
 
 from __future__ import annotations
@@ -14,21 +14,18 @@ import re
 import shutil
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 KIT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(KIT_ROOT / "templates" / "scripts"))
 import sync_skills as skill_syncer  # noqa: E402
 
 REMOTE_URL_RE = re.compile(r"^(https?://|ssh://|git://|[A-Za-z0-9._-]+@[^:/\s]+:)")
-STANDALONE_MARKER = "<!-- STANDALONE_CONSTITUTION -->"
 
 LOCAL_EXCLUDE_ENTRIES = (
     "openspec/",
     "AGENTS.md",
-    "CLAUDE.md",
     ".agents/skills/",
-    ".claude/skills/",
     "PROGRESS.md",
     ".scratch/",
 )
@@ -44,12 +41,6 @@ def discover_presets() -> list[str]:
     return names + ["standalone"]
 
 
-def discover_stacks() -> list[str]:
-    overlays_dir = KIT_ROOT / "templates" / "agents" / "overlays"
-    names = sorted(p.stem for p in overlays_dir.glob("*.md")) if overlays_dir.is_dir() else []
-    return ["none"] + names
-
-
 def run_cmd(args: list[str], *, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
     env["OPENSPEC_TELEMETRY"] = "0"
@@ -63,8 +54,26 @@ def run_cmd(args: list[str], *, cwd: Path | None = None) -> subprocess.Completed
     )
 
 
-def resolve_preset_source(explicit: str, allow_local: bool) -> str:
+def in_repo_relative(source: str, target_dir: Path) -> str | None:
+    """Return './<path>' if `source` is an existing folder inside target_dir, else None."""
+    candidate = Path(source).expanduser()
+    if not candidate.is_absolute():
+        candidate = target_dir / candidate
+    try:
+        rel = candidate.resolve().relative_to(target_dir.resolve())
+    except (ValueError, OSError):
+        return None
+    if not candidate.is_dir() or rel == Path("."):
+        return None
+    return "./" + rel.as_posix()
+
+
+def resolve_preset_source(explicit: str, allow_local: bool, target_dir: Path) -> str:
     source = explicit.strip()
+    if source and not is_remote_url(source):
+        in_repo = in_repo_relative(source, target_dir)
+        if in_repo:
+            return in_repo
     if not source and shutil.which("git"):
         res = run_cmd(["git", "-C", str(KIT_ROOT), "remote", "get-url", "origin"])
         if res.returncode == 0 and res.stdout.strip():
@@ -84,45 +93,77 @@ def resolve_preset_source(explicit: str, allow_local: bool) -> str:
 
     if not is_remote_url(source) and not allow_local:
         raise RuntimeError(
-            f"--preset-source '{source}' is a local path. Pass --allow-local-preset if intentional "
-            "(do not commit local paths to shared repos), or use a remote Git URL / --preset standalone."
+            f"--preset-source '{source}' is a machine-local path outside the target repository. Use a remote "
+            "Git URL, a folder inside the target repo (e.g. a submodule), or --preset standalone; pass "
+            "--allow-local-preset only for local evaluation (never commit machine-local paths)."
         )
     return source
 
 
-def build_agents_md(stack: str) -> str:
-    base_path = KIT_ROOT / "templates" / "agents" / "AGENTS.base.md"
-    base_text = base_path.read_text(encoding="utf-8")
-    if stack == "none":
-        return base_text.rstrip() + "\n"
-
-    overlay_path = KIT_ROOT / "templates" / "agents" / "overlays" / f"{stack}.md"
-    if not overlay_path.is_file():
-        raise FileNotFoundError(f"Stack overlay not found: {overlay_path}")
-
-    overlay_raw = overlay_path.read_text(encoding="utf-8").lstrip()
-    if overlay_raw.startswith(STANDALONE_MARKER):
-        body = overlay_raw[len(STANDALONE_MARKER) :].lstrip()
-        return body.rstrip() + "\n"
-
-    kept_lines: list[str] = []
-    for line in base_text.splitlines():
-        if line.startswith("## Verification Harness"):
-            break
-        kept_lines.append(line)
-
-    return "\n".join(kept_lines).rstrip() + "\n\n" + overlay_raw.rstrip() + "\n"
+def containing_submodule(in_repo_path: str, target_dir: Path) -> str | None:
+    """Return the submodule path from .gitmodules that contains `in_repo_path` ('./a/b'), else None."""
+    gitmodules = target_dir / ".gitmodules"
+    if not gitmodules.is_file() or not shutil.which("git"):
+        return None
+    res = run_cmd(["git", "config", "-f", str(gitmodules), "--get-regexp", r"^submodule\..*\.path$"])
+    if res.returncode != 0:
+        return None
+    rel = PurePosixPath(in_repo_path[2:] if in_repo_path.startswith("./") else in_repo_path)
+    for line in res.stdout.splitlines():
+        parts = line.split(maxsplit=1)
+        if len(parts) == 2:
+            sub = PurePosixPath(parts[1].strip())
+            if rel == sub or sub in rel.parents:
+                return sub.as_posix()
+    return None
 
 
-def has_global_openspec_skills() -> bool:
-    for root in (Path.home() / ".agents" / "skills", Path.home() / ".claude" / "skills"):
-        if root.is_dir() and any(d.is_dir() and d.name.startswith("openspec") for d in root.iterdir()):
-            return True
-    return False
+# Commented submodule checkout in each CI template -> enabled version ({sub} = submodule path)
+CI_SUBMODULE_TOGGLE = {
+    "github": (
+        """        # If the linked preset lives in a submodule (e.g. a family layer), check it out too
+        # (private submodules also need `token:` with read access to them):
+        # with:
+        #   submodules: true
+""",
+        """        # The linked preset lives in the submodule {sub}: check submodules out too
+        # (private submodules also need `token:` with read access to them).
+        with:
+          submodules: true
+""",
+    ),
+    "gitlab": (
+        """    # If the linked preset lives in a submodule (e.g. a family layer), uncomment:
+    # GIT_SUBMODULE_STRATEGY: recursive
+""",
+        """    # The linked preset lives in the submodule {sub}: check submodules out too.
+    GIT_SUBMODULE_STRATEGY: recursive
+""",
+    ),
+}
+
+
+def install_ci(kind: str, src: Path, dest: Path, submodule: str | None) -> None:
+    """Copy a CI template; enable submodule checkout when the linked preset lives in a submodule."""
+    text = src.read_text(encoding="utf-8")
+    if submodule:
+        commented, enabled = CI_SUBMODULE_TOGGLE[kind]
+        if commented in text:
+            text = text.replace(commented, enabled.replace("{sub}", submodule))
+            print(f"Enabled submodule checkout in CI (preset lives in submodule '{submodule}').")
+        else:
+            print(f"WARN: could not enable submodule checkout in {dest}; enable it by hand.", file=sys.stderr)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(text, encoding="utf-8", newline="\n")
+
+
+def build_agents_md(*, non_sw: bool = False) -> str:
+    fname = "AGENTS.non-sw.md" if non_sw else "AGENTS.base.md"
+    return (KIT_ROOT / "templates" / "agents" / fname).read_text(encoding="utf-8").rstrip() + "\n"
 
 
 def find_git_dir(target_dir: Path) -> Path | None:
-    """Resolve the .git directory for target_dir (handles both normal repos and worktrees)."""
+    """Resolve the .git directory for target_dir (handles normal repos and worktrees)."""
     if shutil.which("git"):
         res = run_cmd(["git", "-C", str(target_dir), "rev-parse", "--git-dir"])
         if res.returncode == 0 and res.stdout.strip():
@@ -189,7 +230,7 @@ def scaffold_non_sw_dirs(target_dir: Path, *, dry_run: bool) -> None:
 
 
 def copy_spec_templates(target_dir: Path, *, force: bool, dry_run: bool) -> None:
-    """Optionally copy reference templates from templates/specs/ into openspec/templates/."""
+    """Optionally copy stack-agnostic reference templates into openspec/templates/."""
     src_dir = KIT_ROOT / "templates" / "specs"
     if not src_dir.is_dir():
         return
@@ -210,7 +251,6 @@ def copy_spec_templates(target_dir: Path, *, force: bool, dry_run: bool) -> None
 
 def main(argv: list[str] | None = None) -> int:
     preset_choices = discover_presets()
-    stack_choices = discover_stacks()
     default_preset = "sdd-core" if "sdd-core" in preset_choices else preset_choices[0]
 
     parser = argparse.ArgumentParser(
@@ -219,19 +259,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--target", required=True, type=Path, help="Target project repository directory")
     parser.add_argument(
         "--preset",
-        choices=preset_choices,
-        default=None,
+        default=default_preset,
         help=(
-            f"Workflow preset to link, or 'standalone' "
-            f"(default: sdd-non-sw when --stack non-sw, else {default_preset}; "
-            f"available: {', '.join(preset_choices)})"
+            f"Workflow preset to link, or 'standalone' (in this kit: {', '.join(preset_choices)}; "
+            "other names, e.g. a family preset, require --preset-source)"
         ),
-    )
-    parser.add_argument(
-        "--stack",
-        choices=stack_choices,
-        default="none",
-        help=f"Optional stack overlay merged into AGENTS.md (available: {', '.join(stack_choices)})",
     )
     parser.add_argument(
         "--ci",
@@ -253,7 +285,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--preset-source",
         default="",
-        help="Git URL for preset repo (auto-detects kit 'origin' if omitted)",
+        help="Git URL of the preset repo, or a folder inside the target repo (auto-detects kit 'origin' if omitted)",
     )
     parser.add_argument(
         "--allow-local-preset",
@@ -269,22 +301,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--with-templates",
         action="store_true",
-        help="Copy reference templates (legacy baseline, HW interface, eval rubric, handoff, ADR) into openspec/templates/",
-    )
-    parser.add_argument(
-        "--claude-shim",
-        action="store_true",
-        help="Create a 1-line CLAUDE.md containing '@AGENTS.md' for Claude Code users",
-    )
-    parser.add_argument(
-        "--also-claude",
-        action="store_true",
-        help="Mirror synced skills into .claude/skills alongside .agents/skills",
+        help="Copy reference templates (legacy baseline, eval rubric, handoff, ADR) into openspec/templates/",
     )
     parser.add_argument(
         "--force",
         action="store_true",
-        help="Overwrite existing openspec/config.yaml, AGENTS.md, CLAUDE.md, or CI files",
+        help="Overwrite existing openspec/config.yaml, AGENTS.md, or CI files",
     )
     parser.add_argument(
         "--dry-run",
@@ -292,28 +314,21 @@ def main(argv: list[str] | None = None) -> int:
         help="Preview planned actions without modifying files",
     )
     args = parser.parse_args(argv)
-
-    if args.preset is None:
-        if args.stack == "non-sw" and "sdd-non-sw" in preset_choices:
-            args.preset = "sdd-non-sw"
-        else:
-            args.preset = default_preset
-
-    if not shutil.which("openspec"):
+    if args.preset not in preset_choices and not args.preset_source:
         print(
-            "Error: openspec CLI not found on PATH. Install it first with:\n"
-            f"  python3 {KIT_ROOT / 'templates' / 'scripts' / 'install_openspec.py'}",
+            f"Error: preset '{args.preset}' is not in this kit ({', '.join(preset_choices)}); "
+            "pass --preset-source <repo> to link it from another kit.",
             file=sys.stderr,
         )
         return 1
 
-    preset_source = ""
-    if args.preset != "standalone":
-        try:
-            preset_source = resolve_preset_source(args.preset_source, args.allow_local_preset)
-        except RuntimeError as exc:
-            print(f"Error: {exc}", file=sys.stderr)
-            return 1
+    if not shutil.which("openspec"):
+        print(
+            "Error: openspec CLI not found on PATH. Install the pinned release first (see README, Step 1):\n"
+            "  curl -fsSL https://openspec.dev/cli/install.sh | OPENSPEC_VERSION=v2.4.1 sh",
+            file=sys.stderr,
+        )
+        return 1
 
     target_dir: Path = args.target.expanduser()
     if target_dir.exists() and not target_dir.is_dir():
@@ -327,12 +342,19 @@ def main(argv: list[str] | None = None) -> int:
     if target_dir.exists():
         target_dir = target_dir.resolve()
 
-    is_non_sw = args.stack == "non-sw" or args.preset == "sdd-non-sw"
+    preset_source = ""
+    if args.preset != "standalone":
+        try:
+            preset_source = resolve_preset_source(args.preset_source, args.allow_local_preset, target_dir)
+        except RuntimeError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
+
+    is_non_sw = args.preset == "sdd-non-sw"
 
     print("=== OpenSpec SDD Project Setup ===")
     print(f"Target:       {target_dir}")
     print(f"Preset:       {args.preset}" + (f" (source: {preset_source})" if preset_source else ""))
-    print(f"Stack:        {args.stack}")
     print(f"Mode:         {'local stealth (.git/info/exclude)' if args.stealth_local else 'committed'}")
     print(f"CI:           {args.ci}")
     print(f"SkillsScope:  {args.skills}")
@@ -374,7 +396,7 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 return 1
             print(f"Linked OpenSpec preset '{args.preset}' from {preset_source}.")
-            if not is_remote_url(preset_source):
+            if not is_remote_url(preset_source) and not preset_source.startswith("./"):
                 print(
                     f"WARN: Linked a LOCAL preset path ({preset_source}). Do not commit this path to a shared repo.",
                     file=sys.stderr,
@@ -390,7 +412,7 @@ def main(argv: list[str] | None = None) -> int:
                 config_path.write_text(updated, encoding="utf-8", newline="\n")
                 print("Added AGENTS.md context pointer to openspec/config.yaml.")
 
-    # 2. Generate AGENTS.md (preserving Core Guardrails + merging optional stack overlay)
+    # 2. Generate AGENTS.md (stack-agnostic software base or non-SW constitution)
     agents_dest = target_dir / "AGENTS.md"
     if agents_dest.is_file() and not args.force:
         print("Skipping AGENTS.md (already exists; use --force to overwrite).")
@@ -401,29 +423,19 @@ def main(argv: list[str] | None = None) -> int:
             "    - Spec gate: openspec validate --all --strict --json"
         )
     elif args.dry_run:
-        print(f"[DRY-RUN] Would write {agents_dest} (stack: {args.stack})")
+        print(f"[DRY-RUN] Would write {agents_dest}")
     else:
-        agents_dest.write_text(build_agents_md(args.stack), encoding="utf-8", newline="\n")
-        print(f"Created AGENTS.md (stack: {args.stack}).")
+        agents_dest.write_text(build_agents_md(non_sw=is_non_sw), encoding="utf-8", newline="\n")
+        print(f"Created AGENTS.md ({'non-SW' if is_non_sw else 'base'}).")
 
-    # 2b. Optional CLAUDE.md shim (@AGENTS.md)
-    if args.claude_shim:
-        claude_dest = target_dir / "CLAUDE.md"
-        if claude_dest.is_file() and not args.force:
-            print("Skipping CLAUDE.md (already exists; use --force to overwrite).")
-        elif args.dry_run:
-            print(f"[DRY-RUN] Would write {claude_dest} (@AGENTS.md)")
-        else:
-            claude_dest.write_text("@AGENTS.md\n", encoding="utf-8", newline="\n")
-            print("Created CLAUDE.md shim pointing to @AGENTS.md.")
-
-    # 2c. Non-SW workspace scaffolding & optional reference templates
+    # 2b. Non-SW workspace scaffolding & optional reference templates
     if is_non_sw:
         scaffold_non_sw_dirs(target_dir, dry_run=args.dry_run)
     if args.with_templates:
         copy_spec_templates(target_dir, force=args.force, dry_run=args.dry_run)
 
-    # 3. Optional CI workflow (skipped with warning if --local was passed alongside --ci)
+    # 3. Optional CI workflow (skipped with warning in --local stealth mode)
+    preset_submodule = containing_submodule(preset_source, target_dir) if preset_source.startswith("./") else None
     if args.ci != "none" and args.stealth_local:
         print("WARN: Skipping CI file installation in --local stealth mode to keep repo diff-free.", file=sys.stderr)
     elif args.ci == "github":
@@ -434,8 +446,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.dry_run:
             print(f"[DRY-RUN] Would install GitHub Actions workflow -> {ci_dest}")
         else:
-            ci_dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(ci_src, ci_dest)
+            install_ci("github", ci_src, ci_dest, preset_submodule)
             print(f"Installed GitHub Actions workflow -> {ci_dest}")
     elif args.ci == "gitlab":
         ci_dest = target_dir / ".gitlab-ci-openspec.yml"
@@ -445,7 +456,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.dry_run:
             print(f"[DRY-RUN] Would install GitLab CI include -> {ci_dest}")
         else:
-            shutil.copyfile(ci_src, ci_dest)
+            install_ci("gitlab", ci_src, ci_dest, preset_submodule)
             print(
                 f"Installed GitLab CI template -> {ci_dest} "
                 "(add 'include: [{ local: .gitlab-ci-openspec.yml }]' to .gitlab-ci.yml)"
@@ -457,7 +468,6 @@ def main(argv: list[str] | None = None) -> int:
             KIT_ROOT,
             use_global=(args.skills == "global"),
             target_dir=(target_dir / ".agents" / "skills") if args.skills == "project" else None,
-            also_claude=args.also_claude,
             dry_run=args.dry_run,
         )
 
@@ -478,15 +488,15 @@ def main(argv: list[str] | None = None) -> int:
         print("\n=== Verification Passed ===")
         print(lc_res.stdout.strip())
 
-        if args.tools == "none" and not has_global_openspec_skills():
+        if args.tools == "none":
             print(
-                "\nNote: No global openspec-* skills detected under ~/.agents/skills or ~/.claude/skills. "
-                "If you haven't set up your AI tool yet, run once:\n"
-                "  openspec init --tools <your-tool-id> --scope global"
+                "\nNote: OpenSpec's own runner skills are installed per machine, not per project. "
+                "If your agent tool is not set up yet, run once:\n"
+                "  openspec init --tools <your-tool-id> --scope global   (see `openspec init --help` for IDs)"
             )
 
     print("\nNext steps:")
-    print(f"  1. Run the `bootstrap-agents` skill (or manually fill commands/details in {target_dir / 'AGENTS.md'})")
+    print(f"  1. Run the `bootstrap-agents` skill (or manually fill verification levels in {target_dir / 'AGENTS.md'})")
     if is_non_sw:
         print("  2. Place read-only input files in sources/ and start your first deliverable change!")
     else:
